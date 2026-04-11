@@ -1,0 +1,26 @@
+use serde::{Deserialize, Serialize};
+
+// Per 100 g or 100 ml
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Nutrition {
+    pub kcal: Option<f64>,
+    pub kj: Option<f64>,
+    pub fat: Option<f64>,
+    pub saturated_fat: Option<f64>,
+    pub carbs: Option<f64>,
+    pub sugars: Option<f64>,
+    pub fiber: Option<f64>,
+    pub protein: Option<f64>,
+    pub salt: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Product {
+    pub ean: String,
+    pub name: String,
+    pub brand: Option<String>,
+    pub vendor: Option<String>,
+    pub ingredients: Option<String>,
+    pub nutrition: Nutrition,
+    pub image: Option<String>,
+}
