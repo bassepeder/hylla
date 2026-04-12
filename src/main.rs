@@ -1,18 +1,9 @@
+mod norgesgruppen;
 mod product;
 
-use product::{Nutrition, Product};
-
 fn main() {
-    let milk = Product {
-        ean: "7048840000548".into(),
-        name: "Lettmelk 1%".into(),
-        brand: Some("Q".into()),
-        nutrition: Nutrition {
-            kcal: Some(42.0),
-            protein: Some(3.7),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    println!("{}", serde_json::to_string_pretty(&milk).unwrap());
+    let path = std::env::args().nth(1).expect("usage: hylla <file>");
+    let raw = std::fs::read_to_string(path).unwrap();
+    let product = norgesgruppen::parse(&raw).unwrap();
+    println!("{}", serde_json::to_string_pretty(&product).unwrap());
 }

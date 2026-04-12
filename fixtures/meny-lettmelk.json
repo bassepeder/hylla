@@ -1,0 +1,151 @@
+{
+  "_index": "ng_products_1300_vareflyt",
+  "_id": "7048840000548_7080001150488_1300",
+  "found": true,
+  "_source": {
+    "gtin": "7048840000548",
+    "ean": "7048840000548",
+    "title": "Lettmelk 1%",
+    "subtitle": "1,75l Q",
+    "brand": "Q",
+    "vendor": "Q-meieriene as",
+    "description": "Q Lettmelk er kilde til flere ulike næringsstoffer, blant annet kalsium, fosfor, jod, B-vitamin (vitamin B2 og B12) og proteiner. Den finnes både i 1 liter- og 1,75 literskartong. Q Lettmelk har en frisk smak lenger, for deg og for miljøet.",
+    "ingredients": "Lettmelk (1,0 % fett).homogenisert og pasteurisert",
+    "allergens": [
+      {
+        "code": "FRI",
+        "displayName": "Bløtdyr",
+        "name": "blotdyr"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Egg",
+        "name": "egg"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Fisk",
+        "name": "fisk"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Gluten",
+        "name": "gluten"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Lupiner",
+        "name": "lupiner"
+      },
+      {
+        "code": "JA",
+        "displayName": "Melk",
+        "name": "melk"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Nøtter",
+        "name": "notter"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Peanøtter",
+        "name": "peanotter"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Selleri",
+        "name": "selleri"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Sennep",
+        "name": "sennep"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Sesam",
+        "name": "sesam"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Skalldyr",
+        "name": "skalldyr"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Soya",
+        "name": "soya"
+      },
+      {
+        "code": "FRI",
+        "displayName": "Sulfitt",
+        "name": "sulfitt"
+      }
+    ],
+    "allergensList": [
+      "melk"
+    ],
+    "nutritionalContent": [
+      {
+        "amount": 42,
+        "displayName": "Kalorier",
+        "name": "energi_kcal",
+        "unit": "kcal"
+      },
+      {
+        "amount": 176,
+        "displayName": "Energi",
+        "name": "energi_kj",
+        "unit": "kj"
+      },
+      {
+        "amount": 1,
+        "displayName": "Fett",
+        "name": "fett_totalt",
+        "unit": "g"
+      },
+      {
+        "amount": 4.5,
+        "displayName": "Karbohydrater",
+        "name": "karbohydrater",
+        "unit": "g"
+      },
+      {
+        "amount": 0.7,
+        "displayName": "Mettet fett",
+        "name": "mettet_fett",
+        "unit": "g"
+      },
+      {
+        "amount": 3.7,
+        "displayName": "Protein",
+        "name": "protein",
+        "unit": "g"
+      },
+      {
+        "amount": 0.1,
+        "displayName": "Salt",
+        "name": "salt",
+        "unit": "g"
+      },
+      {
+        "amount": 4.5,
+        "displayName": "Sukkerarter",
+        "name": "sukkerarter",
+        "unit": "g"
+      }
+    ],
+    "imagePath": "7048840000548/meny",
+    "categoryName": "Meieri & egg",
+    "countryOfOrigin": "Norge",
+    "packageSize": "1,75L",
+    "measurementType": "ml",
+    "measurementValue": 1750,
+    "isForSale": true,
+    "pricePerUnit": 34.9,
+    "comparePricePerUnit": 19.94,
+    "compareUnit": "l",
+    "epdNumber": 2302701
+  }
+}
