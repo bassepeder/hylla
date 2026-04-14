@@ -2,6 +2,11 @@ use serde::Deserialize;
 
 use crate::product::{Nutrition, Product};
 
+const API: &str = "https://platform-rest-prod.ngdata.no/api";
+const MENY: u32 = 1300;
+// Meny's online store
+const STORE: &str = "7080001150488";
+
 #[derive(Deserialize)]
 struct Response {
     #[serde(rename = "_source")]
@@ -25,6 +30,15 @@ struct Item {
 struct Nutrient {
     name: String,
     amount: f64,
+}
+
+pub async fn fetch(client: &reqwest::Client, ean: &str) -> anyhow::Result<Option<String>> {
+    let url = format!("{API}/products/{MENY}/{STORE}/{ean}?full_response=true");
+    let res = client.get(url).send().await?;
+    if res.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    Ok(Some(res.error_for_status()?.text().await?))
 }
 
 pub fn parse(raw: &str) -> serde_json::Result<Product> {

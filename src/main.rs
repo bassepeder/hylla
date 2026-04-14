@@ -1,9 +1,16 @@
 mod norgesgruppen;
 mod product;
 
-fn main() {
-    let path = std::env::args().nth(1).expect("usage: hylla <file>");
-    let raw = std::fs::read_to_string(path).unwrap();
-    let product = norgesgruppen::parse(&raw).unwrap();
-    println!("{}", serde_json::to_string_pretty(&product).unwrap());
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let ean = std::env::args().nth(1).expect("usage: hylla <ean>");
+    let client = reqwest::Client::new();
+    match norgesgruppen::fetch(&client, &ean).await? {
+        Some(raw) => {
+            let product = norgesgruppen::parse(&raw)?;
+            println!("{}", serde_json::to_string_pretty(&product)?);
+        }
+        None => println!("Meny doesn't have {ean}"),
+    }
+    Ok(())
 }
