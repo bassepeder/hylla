@@ -32,6 +32,83 @@ struct Nutrient {
     amount: f64,
 }
 
+pub const PAGE_SIZE: u64 = 1000;
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    hits: Hits,
+    aggregations: Option<Aggregations>,
+}
+
+#[derive(Deserialize)]
+struct Hits {
+    total: u64,
+    hits: Vec<Hit>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Hit {
+    content_id: String,
+}
+
+#[derive(Deserialize)]
+struct Aggregations {
+    #[serde(rename = "Categories")]
+    categories: Buckets,
+}
+
+#[derive(Deserialize)]
+struct Buckets {
+    buckets: Vec<Bucket>,
+}
+
+#[derive(Deserialize)]
+struct Bucket {
+    key: String,
+}
+
+async fn search(
+    client: &reqwest::Client,
+    page_size: u64,
+    page: u64,
+    category: Option<&str>,
+) -> anyhow::Result<SearchResponse> {
+    let mut query = vec![
+        ("search", String::new()),
+        ("page_size", page_size.to_string()),
+        ("page", page.to_string()),
+        ("store_id", STORE.to_string()),
+        ("full_response", "true".to_string()),
+    ];
+    if let Some(c) = category {
+        query.push(("facet", format!("Categories:{c}")));
+    }
+    let url = format!("{API}/episearch/{MENY}/products");
+    let res = client.get(url).query(&query).send().await?;
+    Ok(res.error_for_status()?.json().await?)
+}
+
+// The search returns at most 10,000 results.
+pub async fn categories(client: &reqwest::Client) -> anyhow::Result<Vec<String>> {
+    let res = search(client, 0, 1, None).await?;
+    let aggs = res
+        .aggregations
+        .ok_or_else(|| anyhow::anyhow!("no categories in the response"))?;
+    Ok(aggs.categories.buckets.into_iter().map(|b| b.key).collect())
+}
+
+// Pages start at 1.
+pub async fn list(
+    client: &reqwest::Client,
+    category: &str,
+    page: u64,
+) -> anyhow::Result<(Vec<String>, u64)> {
+    let res = search(client, PAGE_SIZE, page, Some(category)).await?;
+    let eans = res.hits.hits.into_iter().map(|h| h.content_id).collect();
+    Ok((eans, res.hits.total))
+}
+
 pub async fn fetch(client: &reqwest::Client, ean: &str) -> anyhow::Result<Option<String>> {
     let url = format!("{API}/products/{MENY}/{STORE}/{ean}?full_response=true");
     let res = client.get(url).send().await?;
