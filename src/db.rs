@@ -1,6 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub struct Db {
     conn: Connection,
@@ -36,6 +36,16 @@ impl Db {
             params![source, id, body, now()],
         )?;
         Ok(())
+    }
+
+    pub fn fetched_at(&self, source: &str, id: &str) -> rusqlite::Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT fetched_at FROM raw WHERE source = ?1 AND id = ?2",
+                params![source, id],
+                |row| row.get(0),
+            )
+            .optional()
     }
 }
 

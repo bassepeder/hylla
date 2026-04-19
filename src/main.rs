@@ -7,6 +7,8 @@ use std::time::Duration;
 use db::Db;
 use tracing::{info, warn};
 
+const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
@@ -37,6 +39,11 @@ async fn crawl(db: &Db, client: &reqwest::Client) -> anyhow::Result<()> {
         loop {
             let (eans, total) = norgesgruppen::list(client, &category, page).await?;
             for ean in &eans {
+                if let Some(at) = db.fetched_at("meny", ean)?
+                    && db::now() - at < REFRESH_AFTER
+                {
+                    continue;
+                }
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 match norgesgruppen::fetch(client, ean).await? {
                     Some(raw) => db.save_raw("meny", ean, &raw)?,
