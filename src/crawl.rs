@@ -1,0 +1,39 @@
+use std::time::Duration;
+
+use tracing::{info, warn};
+
+use crate::db::{self, Db};
+use crate::sources::Source;
+
+const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
+const DELAY: Duration = Duration::from_millis(300);
+
+pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
+    let name = source.name();
+    let mut cursor = None;
+    loop {
+        let page = source.list(cursor.as_deref()).await?;
+        for id in &page.ids {
+            if let Some(at) = db.fetched_at(name, id)?
+                && db::now() - at < REFRESH_AFTER
+            {
+                continue;
+            }
+            tokio::time::sleep(DELAY).await;
+            match source.fetch(id).await? {
+                Some(raw) => {
+                    if let Err(e) = source.parse(&raw) {
+                        warn!(source = name, id, "can't read: {e}");
+                    }
+                    db.save_raw(name, id, &raw)?;
+                }
+                None => warn!(source = name, id, "listed but not found"),
+            }
+        }
+        info!(source = name, listed = page.ids.len(), "page done");
+        match page.next {
+            Some(next) => cursor = Some(next),
+            None => return Ok(()),
+        }
+    }
+}
