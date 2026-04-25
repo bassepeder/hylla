@@ -1,4 +1,5 @@
 pub mod norgesgruppen;
+pub mod vetduat;
 
 use crate::product::Product;
 
