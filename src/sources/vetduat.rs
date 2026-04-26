@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Page, Source};
@@ -8,6 +8,8 @@ const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
 const ORIGIN: &str = "https://vetduat.no";
 const PAGE_SIZE: u64 = 1000;
+// Paging past this many hits returns nothing.
+const MAX_HITS: u64 = 40_000;
 
 #[derive(Deserialize)]
 struct SearchResponse {
@@ -47,6 +49,43 @@ struct Package {
     deklarasjon_liste: Vec<String>,
 }
 
+// Paging stops at MAX_HITS.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Cursor {
+    prefixes: Vec<String>,
+    skip: u64,
+}
+
+impl Default for Cursor {
+    fn default() -> Self {
+        Self {
+            prefixes: (0..10).map(|d| d.to_string()).collect(),
+            skip: 0,
+        }
+    }
+}
+
+impl Cursor {
+    fn split(&mut self, hits: u64) -> bool {
+        if self.skip > 0 || hits <= MAX_HITS {
+            return false;
+        }
+        let prefix = self.prefixes.remove(0);
+        for d in (0..10).rev() {
+            self.prefixes.insert(0, format!("{prefix}{d}"));
+        }
+        true
+    }
+
+    fn advance(&mut self, hits: u64, listed: usize) {
+        self.skip += PAGE_SIZE;
+        if listed == 0 || self.skip >= hits {
+            self.prefixes.remove(0);
+            self.skip = 0;
+        }
+    }
+}
+
 pub struct VetDuAt {
     client: reqwest::Client,
 }
@@ -63,8 +102,19 @@ impl Source for VetDuAt {
     }
 
     async fn list(&self, cursor: Option<&str>) -> anyhow::Result<Page> {
-        let skip: u64 = cursor.map(str::parse).transpose()?.unwrap_or(0);
-        let body = json!({ "search": "*", "top": PAGE_SIZE, "skip": skip, "count": true });
+        let mut cursor: Cursor = cursor
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default();
+        let Some(prefix) = cursor.prefixes.first() else {
+            return Ok(Page::default());
+        };
+        let body = json!({
+            "search": format!("{prefix}*"),
+            "top": PAGE_SIZE,
+            "skip": cursor.skip,
+            "count": true,
+        });
         let res: SearchResponse = self
             .client
             .post(format!("{API}/products/search"))
@@ -75,13 +125,21 @@ impl Source for VetDuAt {
             .error_for_status()?
             .json()
             .await?;
-        let ids: Vec<String> = res
+        let mut ids: Vec<String> = res
             .products
             .into_iter()
             .map(|p| p.variant_identity_guid)
             .collect();
-        let skip = skip + PAGE_SIZE;
-        let next = (!ids.is_empty() && skip < res.metadata.count).then(|| skip.to_string());
+        if cursor.split(res.metadata.count) {
+            ids.clear();
+        } else {
+            cursor.advance(res.metadata.count, ids.len());
+        }
+        let next = if cursor.prefixes.is_empty() {
+            None
+        } else {
+            Some(serde_json::to_string(&cursor)?)
+        };
         Ok(Page { ids, next })
     }
 
@@ -174,6 +232,22 @@ fn nutrition(lines: &[String]) -> Nutrition {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_a_prefix_with_too_many_hits() {
+        let mut c = Cursor::default();
+        assert!(c.split(97_000));
+        assert_eq!(&c.prefixes[..3], ["00", "01", "02"]);
+        assert_eq!(c.prefixes.len(), 19);
+
+        assert!(!c.split(2500));
+        c.advance(2500, 1000);
+        c.advance(2500, 1000);
+        assert_eq!((c.prefixes[0].as_str(), c.skip), ("00", 2000));
+        assert!(!c.split(2500));
+        c.advance(2500, 500);
+        assert_eq!((c.prefixes[0].as_str(), c.skip), ("01", 0));
+    }
 
     #[test]
     fn reads_vetduat_product() {
