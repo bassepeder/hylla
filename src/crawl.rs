@@ -22,8 +22,9 @@ pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
             tokio::time::sleep(DELAY).await;
             match source.fetch(id).await? {
                 Some(raw) => {
-                    if let Err(e) = source.parse(&raw) {
-                        warn!(source = name, id, "can't read: {e}");
+                    match source.parse(&raw) {
+                        Ok(products) => db.save_products(name, id, &products)?,
+                        Err(e) => warn!(source = name, id, "can't read: {e}"),
                     }
                     db.save_raw(name, id, &raw)?;
                 }
