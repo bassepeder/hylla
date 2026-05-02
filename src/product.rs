@@ -24,3 +24,10 @@ pub struct Product {
     pub nutrition: Nutrition,
     pub image: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Merged {
+    #[serde(flatten)]
+    pub product: Product,
+    pub sources: Vec<String>,
+}

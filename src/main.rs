@@ -1,5 +1,6 @@
 mod crawl;
 mod db;
+mod merge;
 mod product;
 mod sources;
 

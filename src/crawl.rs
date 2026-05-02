@@ -3,6 +3,7 @@ use std::time::Duration;
 use tracing::{info, warn};
 
 use crate::db::{self, Db};
+use crate::merge::merge;
 use crate::sources::Source;
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
@@ -23,7 +24,13 @@ pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
             match source.fetch(id).await? {
                 Some(raw) => {
                     match source.parse(&raw) {
-                        Ok(products) => db.save_products(name, id, &products)?,
+                        Ok(products) => {
+                            db.save_products(name, id, &products)?;
+                            for p in &products {
+                                let merged = merge(db.source_products(&p.ean)?);
+                                db.save_merged(&p.ean, merged.as_ref())?;
+                            }
+                        }
                         Err(e) => warn!(source = name, id, "can't read: {e}"),
                     }
                     db.save_raw(name, id, &raw)?;

@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::product::Product;
+use crate::product::{Merged, Product};
 
 pub struct Db {
     conn: Connection,
@@ -34,7 +34,13 @@ impl Db {
                 data TEXT NOT NULL,
                 PRIMARY KEY (source, ean)
             );
-            CREATE INDEX IF NOT EXISTS source_products_id ON source_products (source, id);",
+            CREATE INDEX IF NOT EXISTS source_products_id ON source_products (source, id);
+            CREATE INDEX IF NOT EXISTS source_products_ean ON source_products (ean);
+            CREATE TABLE IF NOT EXISTS products (
+                ean TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );",
         )?;
         Ok(Self { conn })
     }
@@ -66,6 +72,35 @@ impl Db {
             )?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    pub fn source_products(&self, ean: &str) -> anyhow::Result<Vec<(String, Product)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT source, data FROM source_products WHERE ean = ?1")?;
+        let rows = stmt.query_map([ean], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (source, data) = row?;
+            out.push((source, serde_json::from_str(&data)?));
+        }
+        Ok(out)
+    }
+
+    pub fn save_merged(&self, ean: &str, merged: Option<&Merged>) -> anyhow::Result<()> {
+        match merged {
+            Some(m) => self.conn.execute(
+                "INSERT INTO products (ean, data, updated_at) VALUES (?1, ?2, ?3)
+                ON CONFLICT (ean) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+                params![ean, serde_json::to_string(m)?, now()],
+            )?,
+            None => self
+                .conn
+                .execute("DELETE FROM products WHERE ean = ?1", [ean])?,
+        };
         Ok(())
     }
 
