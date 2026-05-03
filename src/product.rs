@@ -14,6 +14,12 @@ pub struct Nutrition {
     pub salt: Option<f64>,
 }
 
+impl Nutrition {
+    pub fn is_empty(&self) -> bool {
+        self.kcal.is_none() && self.kj.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Product {
     pub ean: String,
