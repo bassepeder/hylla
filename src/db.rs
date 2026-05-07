@@ -1,3 +1,4 @@
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -5,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::product::{Merged, Product};
 
 pub struct Db {
-    conn: Connection,
+    conn: Mutex<Connection>,
 }
 
 pub fn now() -> i64 {
@@ -42,11 +43,17 @@ impl Db {
                 updated_at INTEGER NOT NULL
             );",
         )?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap()
     }
 
     pub fn save_raw(&self, source: &str, id: &str, body: &str) -> rusqlite::Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT INTO raw (source, id, body, fetched_at) VALUES (?1, ?2, ?3, ?4)
             ON CONFLICT (source, id) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at",
             params![source, id, body, now()],
@@ -60,7 +67,8 @@ impl Db {
         id: &str,
         products: &[Product],
     ) -> anyhow::Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
         tx.execute(
             "DELETE FROM source_products WHERE source = ?1 AND id = ?2",
             params![source, id],
@@ -76,9 +84,8 @@ impl Db {
     }
 
     pub fn source_products(&self, ean: &str) -> anyhow::Result<Vec<(String, Product)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT source, data FROM source_products WHERE ean = ?1")?;
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT source, data FROM source_products WHERE ean = ?1")?;
         let rows = stmt.query_map([ean], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })?;
@@ -92,20 +99,28 @@ impl Db {
 
     pub fn save_merged(&self, ean: &str, merged: Option<&Merged>) -> anyhow::Result<()> {
         match merged {
-            Some(m) => self.conn.execute(
+            Some(m) => self.conn().execute(
                 "INSERT INTO products (ean, data, updated_at) VALUES (?1, ?2, ?3)
                 ON CONFLICT (ean) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
                 params![ean, serde_json::to_string(m)?, now()],
             )?,
-            None => self
-                .conn
-                .execute("DELETE FROM products WHERE ean = ?1", [ean])?,
+            None => self.conn().execute("DELETE FROM products WHERE ean = ?1", [ean])?,
         };
         Ok(())
     }
 
+    pub fn product(&self, ean: &str) -> anyhow::Result<Option<Merged>> {
+        let data: Option<String> = self
+            .conn()
+            .query_row("SELECT data FROM products WHERE ean = ?1", [ean], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
     pub fn fetched_at(&self, source: &str, id: &str) -> rusqlite::Result<Option<i64>> {
-        self.conn
+        self.conn()
             .query_row(
                 "SELECT fetched_at FROM raw WHERE source = ?1 AND id = ?2",
                 params![source, id],
@@ -125,7 +140,7 @@ mod tests {
         db.save_raw("meny", "1", "old").unwrap();
         db.save_raw("meny", "1", "new").unwrap();
         let body: String = db
-            .conn
+            .conn()
             .query_row("SELECT body FROM raw WHERE id = '1'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(body, "new");
@@ -142,7 +157,7 @@ mod tests {
             .unwrap();
         db.save_products("vetduat", "a", &[product("1")]).unwrap();
         let count: i64 = db
-            .conn
+            .conn()
             .query_row("SELECT count(*) FROM source_products", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 1);

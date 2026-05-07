@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::db::{self, Db};
 use crate::merge::merge;
@@ -8,6 +8,16 @@ use crate::sources::Source;
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const DELAY: Duration = Duration::from_millis(300);
+const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
+
+pub async fn run(source: impl Source, db: &Db) {
+    loop {
+        if let Err(e) = pass(&source, db).await {
+            error!(source = source.name(), "pass failed: {e:#}");
+        }
+        tokio::time::sleep(BETWEEN_PASSES).await;
+    }
+}
 
 pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
     let name = source.name();
