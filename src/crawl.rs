@@ -4,22 +4,23 @@ use tracing::{error, info, warn};
 
 use crate::db::{self, Db};
 use crate::merge::merge;
+use crate::search::Search;
 use crate::sources::Source;
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const DELAY: Duration = Duration::from_millis(300);
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 
-pub async fn run(source: impl Source, db: &Db) {
+pub async fn run(source: impl Source, db: &Db, search: &Search) {
     loop {
-        if let Err(e) = pass(&source, db).await {
+        if let Err(e) = pass(&source, db, search).await {
             error!(source = source.name(), "pass failed: {e:#}");
         }
         tokio::time::sleep(BETWEEN_PASSES).await;
     }
 }
 
-pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
+pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
     let name = source.name();
     let mut cursor = None;
     loop {
@@ -39,6 +40,10 @@ pub async fn pass(source: &impl Source, db: &Db) -> anyhow::Result<()> {
                             for p in &products {
                                 let merged = merge(db.source_products(&p.ean)?);
                                 db.save_merged(&p.ean, merged.as_ref())?;
+                                match &merged {
+                                    Some(m) => search.index(m).await?,
+                                    None => search.remove(&p.ean).await?,
+                                }
                             }
                         }
                         Err(e) => warn!(source = name, id, "can't read: {e}"),
