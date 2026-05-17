@@ -28,6 +28,6 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(async move { crawl::run(vd, &crawl_db, &crawl_search).await });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
-    axum::serve(listener, api::router(db)).await?;
+    axum::serve(listener, api::router(db, search)).await?;
     Ok(())
 }

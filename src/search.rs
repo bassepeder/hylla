@@ -1,9 +1,15 @@
 use reqwest::{Method, RequestBuilder};
+use serde::Deserialize;
 use serde_json::json;
 
 use crate::product::Merged;
 
 const INDEX: &str = "products";
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    hits: Vec<Merged>,
+}
 
 pub struct Search {
     client: reqwest::Client,
@@ -39,6 +45,18 @@ impl Search {
             .await?
             .error_for_status()?;
         Ok(())
+    }
+
+    pub async fn search(&self, query: &str, limit: usize) -> anyhow::Result<Vec<Merged>> {
+        let res: SearchResponse = self
+            .request(Method::POST, &format!("/indexes/{INDEX}/search"))
+            .json(&json!({ "q": query, "limit": limit }))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(res.hits)
     }
 
     pub async fn remove(&self, ean: &str) -> anyhow::Result<()> {
