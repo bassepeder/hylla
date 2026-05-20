@@ -38,9 +38,12 @@ impl Search {
         Ok(())
     }
 
-    pub async fn index(&self, product: &Merged) -> anyhow::Result<()> {
+    pub async fn index(&self, products: &[Merged]) -> anyhow::Result<()> {
+        if products.is_empty() {
+            return Ok(());
+        }
         self.request(Method::POST, &format!("/indexes/{INDEX}/documents"))
-            .json(&[product])
+            .json(products)
             .send()
             .await?
             .error_for_status()?;
@@ -59,11 +62,18 @@ impl Search {
         Ok(res.hits)
     }
 
-    pub async fn remove(&self, ean: &str) -> anyhow::Result<()> {
-        self.request(Method::DELETE, &format!("/indexes/{INDEX}/documents/{ean}"))
-            .send()
-            .await?
-            .error_for_status()?;
+    pub async fn remove(&self, eans: &[String]) -> anyhow::Result<()> {
+        if eans.is_empty() {
+            return Ok(());
+        }
+        self.request(
+            Method::POST,
+            &format!("/indexes/{INDEX}/documents/delete-batch"),
+        )
+        .json(eans)
+        .send()
+        .await?
+        .error_for_status()?;
         Ok(())
     }
 }

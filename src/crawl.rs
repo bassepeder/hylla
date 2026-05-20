@@ -25,6 +25,8 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
     let mut cursor = None;
     loop {
         let page = source.list(cursor.as_deref()).await?;
+        let mut changed = Vec::new();
+        let mut gone = Vec::new();
         for id in &page.ids {
             if let Some(at) = db.fetched_at(name, id)?
                 && db::now() - at < REFRESH_AFTER
@@ -40,9 +42,9 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
                             for p in &products {
                                 let merged = merge(db.source_products(&p.ean)?);
                                 db.save_merged(&p.ean, merged.as_ref())?;
-                                match &merged {
-                                    Some(m) => search.index(m).await?,
-                                    None => search.remove(&p.ean).await?,
+                                match merged {
+                                    Some(m) => changed.push(m),
+                                    None => gone.push(p.ean.clone()),
                                 }
                             }
                         }
@@ -53,6 +55,8 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
                 None => warn!(source = name, id, "listed but not found"),
             }
         }
+        search.index(&changed).await?;
+        search.remove(&gone).await?;
         info!(source = name, listed = page.ids.len(), "page done");
         match page.next {
             Some(next) => cursor = Some(next),
