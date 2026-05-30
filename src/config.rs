@@ -1,0 +1,23 @@
+use std::env;
+
+pub struct Config {
+    pub database: String,
+    pub listen: String,
+    pub meili_url: String,
+    pub meili_key: Option<String>,
+}
+
+fn var(name: &str, default: &str) -> String {
+    env::var(name).unwrap_or_else(|_| default.to_string())
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        Self {
+            database: var("DATABASE_PATH", "hylla.db"),
+            listen: var("LISTEN_ADDR", "0.0.0.0:3000"),
+            meili_url: var("MEILI_URL", "http://localhost:7700"),
+            meili_key: env::var("MEILI_MASTER_KEY").ok().filter(|k| !k.is_empty()),
+        }
+    }
+}

@@ -14,18 +14,24 @@ struct SearchResponse {
 pub struct Search {
     client: reqwest::Client,
     url: String,
+    key: Option<String>,
 }
 
 impl Search {
-    pub fn new(client: reqwest::Client, url: &str) -> Self {
+    pub fn new(client: reqwest::Client, url: &str, key: Option<String>) -> Self {
         Self {
             client,
             url: url.trim_end_matches('/').to_string(),
+            key,
         }
     }
 
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        self.client.request(method, format!("{}{path}", self.url))
+        let req = self.client.request(method, format!("{}{path}", self.url));
+        match &self.key {
+            Some(key) => req.bearer_auth(key),
+            None => req,
+        }
     }
 
     pub async fn setup(&self) -> anyhow::Result<()> {
