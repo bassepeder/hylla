@@ -20,11 +20,29 @@ pub async fn run(source: impl Source, db: &Db, search: &Search) {
     }
 }
 
+async fn retry<T, F>(what: &str, mut attempt: impl FnMut() -> F) -> anyhow::Result<T>
+where
+    F: Future<Output = anyhow::Result<T>>,
+{
+    let mut wait = Duration::from_secs(5);
+    for _ in 0..5 {
+        match attempt().await {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                warn!("{what} failed, trying again in {}s: {e:#}", wait.as_secs());
+                tokio::time::sleep(wait).await;
+                wait *= 3;
+            }
+        }
+    }
+    attempt().await
+}
+
 pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
     let name = source.name();
     let mut cursor = None;
     loop {
-        let page = source.list(cursor.as_deref()).await?;
+        let page = retry(&format!("{name} list"), || source.list(cursor.as_deref())).await?;
         let mut changed = Vec::new();
         let mut gone = Vec::new();
         for id in &page.ids {
@@ -34,7 +52,7 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
                 continue;
             }
             tokio::time::sleep(DELAY).await;
-            match source.fetch(id).await? {
+            match retry(&format!("{name} {id}"), || source.fetch(id)).await? {
                 Some(raw) => {
                     match source.parse(&raw) {
                         Ok(products) => {
