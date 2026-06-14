@@ -26,6 +26,7 @@ impl Db {
                 id TEXT NOT NULL,
                 body TEXT NOT NULL,
                 fetched_at INTEGER NOT NULL,
+                seen_at INTEGER NOT NULL,
                 PRIMARY KEY (source, id)
             );
             CREATE TABLE IF NOT EXISTS source_products (
@@ -54,8 +55,9 @@ impl Db {
 
     pub fn save_raw(&self, source: &str, id: &str, body: &str) -> rusqlite::Result<()> {
         self.conn().execute(
-            "INSERT INTO raw (source, id, body, fetched_at) VALUES (?1, ?2, ?3, ?4)
-            ON CONFLICT (source, id) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at",
+            "INSERT INTO raw (source, id, body, fetched_at, seen_at) VALUES (?1, ?2, ?3, ?4, ?4)
+            ON CONFLICT (source, id) DO UPDATE SET
+                body = excluded.body, fetched_at = excluded.fetched_at, seen_at = excluded.seen_at",
             params![source, id, body, now()],
         )?;
         Ok(())
@@ -66,21 +68,53 @@ impl Db {
         source: &str,
         id: &str,
         products: &[Product],
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Vec<String>> {
         let conn = self.conn();
         let tx = conn.unchecked_transaction()?;
-        tx.execute(
-            "DELETE FROM source_products WHERE source = ?1 AND id = ?2",
-            params![source, id],
-        )?;
+        let mut eans = delete_products(&tx, source, id)?;
         for p in products {
             tx.execute(
                 "INSERT OR REPLACE INTO source_products (source, ean, id, data) VALUES (?1, ?2, ?3, ?4)",
                 params![source, p.ean, id, serde_json::to_string(p)?],
             )?;
+            eans.push(p.ean.clone());
         }
         tx.commit()?;
-        Ok(())
+        eans.sort();
+        eans.dedup();
+        Ok(eans)
+    }
+
+    pub fn remove(&self, source: &str, id: &str) -> rusqlite::Result<Vec<String>> {
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        let eans = delete_products(&tx, source, id)?;
+        tx.execute(
+            "DELETE FROM raw WHERE source = ?1 AND id = ?2",
+            params![source, id],
+        )?;
+        tx.commit()?;
+        Ok(eans)
+    }
+
+    pub fn mark_seen(&self, source: &str, ids: &[String]) -> rusqlite::Result<()> {
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        let now = now();
+        for id in ids {
+            tx.execute(
+                "UPDATE raw SET seen_at = ?1 WHERE source = ?2 AND id = ?3",
+                params![now, source, id],
+            )?;
+        }
+        tx.commit()
+    }
+
+    pub fn unseen_since(&self, source: &str, since: i64) -> rusqlite::Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT id FROM raw WHERE source = ?1 AND seen_at < ?2")?;
+        stmt.query_map(params![source, since], |r| r.get(0))?
+            .collect()
     }
 
     pub fn source_products(&self, ean: &str) -> anyhow::Result<Vec<(String, Product)>> {
@@ -130,6 +164,12 @@ impl Db {
     }
 }
 
+fn delete_products(conn: &Connection, source: &str, id: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt =
+        conn.prepare("DELETE FROM source_products WHERE source = ?1 AND id = ?2 RETURNING ean")?;
+    stmt.query_map(params![source, id], |r| r.get(0))?.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,11 +195,22 @@ mod tests {
         };
         db.save_products("vetduat", "a", &[product("1"), product("2")])
             .unwrap();
-        db.save_products("vetduat", "a", &[product("1")]).unwrap();
+        let changed = db.save_products("vetduat", "a", &[product("1")]).unwrap();
+        assert_eq!(changed, ["1", "2"]);
         let count: i64 = db
             .conn()
             .query_row("SELECT count(*) FROM source_products", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn finds_what_a_pass_did_not_list() {
+        let db = Db::open(":memory:").unwrap();
+        db.save_raw("meny", "1", "{}").unwrap();
+        db.save_raw("meny", "2", "{}").unwrap();
+        db.conn().execute("UPDATE raw SET seen_at = 0", []).unwrap();
+        db.mark_seen("meny", &["1".to_string()]).unwrap();
+        assert_eq!(db.unseen_since("meny", 1).unwrap(), ["2"]);
     }
 }

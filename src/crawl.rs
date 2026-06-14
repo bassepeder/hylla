@@ -4,6 +4,7 @@ use tracing::{error, info, warn};
 
 use crate::db::{self, Db};
 use crate::merge::merge;
+use crate::product::Merged;
 use crate::search::Search;
 use crate::sources::Source;
 
@@ -38,13 +39,41 @@ where
     attempt().await
 }
 
+#[derive(Default)]
+struct Changes {
+    index: Vec<Merged>,
+    remove: Vec<String>,
+}
+
+impl Changes {
+    fn remerge(&mut self, db: &Db, eans: Vec<String>) -> anyhow::Result<()> {
+        for ean in eans {
+            let merged = merge(db.source_products(&ean)?);
+            db.save_merged(&ean, merged.as_ref())?;
+            match merged {
+                Some(m) => self.index.push(m),
+                None => self.remove.push(ean),
+            }
+        }
+        Ok(())
+    }
+
+    async fn flush(&mut self, search: &Search) -> anyhow::Result<()> {
+        search.index(&self.index).await?;
+        search.remove(&self.remove).await?;
+        *self = Self::default();
+        Ok(())
+    }
+}
+
 pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
     let name = source.name();
+    let started = db::now();
     let mut cursor = None;
+    let mut changes = Changes::default();
     loop {
         let page = retry(&format!("{name} list"), || source.list(cursor.as_deref())).await?;
-        let mut changed = Vec::new();
-        let mut gone = Vec::new();
+        db.mark_seen(name, &page.ids)?;
         for id in &page.ids {
             if let Some(at) = db.fetched_at(name, id)?
                 && db::now() - at < REFRESH_AFTER
@@ -56,29 +85,31 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
                 Some(raw) => {
                     match source.parse(&raw) {
                         Ok(products) => {
-                            db.save_products(name, id, &products)?;
-                            for p in &products {
-                                let merged = merge(db.source_products(&p.ean)?);
-                                db.save_merged(&p.ean, merged.as_ref())?;
-                                match merged {
-                                    Some(m) => changed.push(m),
-                                    None => gone.push(p.ean.clone()),
-                                }
-                            }
+                            let eans = db.save_products(name, id, &products)?;
+                            changes.remerge(db, eans)?;
                         }
                         Err(e) => warn!(source = name, id, "can't read: {e}"),
                     }
                     db.save_raw(name, id, &raw)?;
                 }
-                None => warn!(source = name, id, "listed but not found"),
+                None => {
+                    info!(source = name, id, "gone");
+                    changes.remerge(db, db.remove(name, id)?)?;
+                }
             }
         }
-        search.index(&changed).await?;
-        search.remove(&gone).await?;
+        changes.flush(search).await?;
         info!(source = name, listed = page.ids.len(), "page done");
         match page.next {
             Some(next) => cursor = Some(next),
-            None => return Ok(()),
+            None => break,
         }
     }
+
+    let unseen = db.unseen_since(name, started)?;
+    info!(source = name, removed = unseen.len(), "pass done");
+    for id in unseen {
+        changes.remerge(db, db.remove(name, &id)?)?;
+    }
+    changes.flush(search).await
 }
