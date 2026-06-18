@@ -21,6 +21,7 @@ pub fn router(db: Arc<Db>, search: Arc<Search>) -> Router {
     Router::new()
         .route("/products/{ean}", get(product))
         .route("/search", get(search_products))
+        .route("/stats", get(stats))
         .with_state(AppState { db, search })
 }
 
@@ -51,5 +52,12 @@ async fn search_products(
     match state.search.search(&params.q, limit).await {
         Ok(hits) => Json(hits).into_response(),
         Err(e) => failed(&format!("search {:?}", params.q), e),
+    }
+}
+
+async fn stats(State(state): State<AppState>) -> Response {
+    match state.db.stats() {
+        Ok(s) => Json(s).into_response(),
+        Err(e) => failed("stats", e.into()),
     }
 }

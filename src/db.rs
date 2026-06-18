@@ -1,9 +1,24 @@
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use std::collections::BTreeMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 
 use crate::product::{Merged, Product};
+
+#[derive(Debug, Default, Serialize)]
+pub struct SourceStats {
+    pub fetched: i64,
+    pub products: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Stats {
+    pub products: i64,
+    pub sources: BTreeMap<String, SourceStats>,
+}
 
 pub struct Db {
     conn: Mutex<Connection>,
@@ -151,6 +166,24 @@ impl Db {
             })
             .optional()?;
         Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    pub fn stats(&self) -> rusqlite::Result<Stats> {
+        let conn = self.conn();
+        let mut sources: BTreeMap<String, SourceStats> = BTreeMap::new();
+        let mut stmt = conn.prepare("SELECT source, count(*) FROM raw GROUP BY source")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+            let (source, n) = row?;
+            sources.entry(source).or_default().fetched = n;
+        }
+        let mut stmt =
+            conn.prepare("SELECT source, count(*) FROM source_products GROUP BY source")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+            let (source, n) = row?;
+            sources.entry(source).or_default().products = n;
+        }
+        let products = conn.query_row("SELECT count(*) FROM products", [], |r| r.get(0))?;
+        Ok(Stats { products, sources })
     }
 
     pub fn fetched_at(&self, source: &str, id: &str) -> rusqlite::Result<Option<i64>> {
