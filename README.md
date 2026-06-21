@@ -1,0 +1,50 @@
+# Hylla
+
+A product catalogue for Norwegian grocery stores, with barcode lookup and search.
+
+I wanted my own copy of what's on Norwegian shelves instead of calling someone else's
+API every time. Hylla keeps one by walking through the product catalogues it can read
+and merging them into one product per barcode.
+
+## Sources
+
+- **VetDuAt**, Tradesolution's product database. Close to 100,000 products from the
+  suppliers, including Coop's own brands.
+- **Meny's online store**, run by NorgesGruppen. Has the chain's own brands (First
+  Price, Eldorado and others) and cleaner nutrition data.
+
+When both have a product, the name comes from Meny and the nutrition comes from
+whichever source has it, Meny first. A product is fetched again after two weeks, and
+removed when its source stops listing it.
+
+## API
+
+```
+GET /products/7048840000548
+GET /search?q=lettmelk&limit=10
+GET /stats
+```
+
+Products come back as JSON with nutrition per 100 g or 100 ml and the sources it was
+found in.
+
+## Running it
+
+It needs Meilisearch for search:
+
+```sh
+docker run -p 7700:7700 getmeili/meilisearch:v1.45.0
+cargo run
+```
+
+The first full pass takes a day or two, since it waits between requests.
+
+| Variable | Default |
+|---|---|
+| `DATABASE_PATH` | `hylla.db` |
+| `LISTEN_ADDR` | `0.0.0.0:3000` |
+| `MEILI_URL` | `http://localhost:7700` |
+| `MEILI_MASTER_KEY` | none |
+
+`docker compose up` runs it with Meilisearch and Caddy in front. Copy `.env.example`
+to `.env` first and fill in a domain and a key.
