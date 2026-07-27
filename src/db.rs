@@ -12,6 +12,7 @@ use crate::product::{Merged, Product};
 pub struct SourceStats {
     pub fetched: i64,
     pub products: i64,
+    pub last_pass_finished_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -53,6 +54,12 @@ impl Db {
             );
             CREATE INDEX IF NOT EXISTS source_products_id ON source_products (source, id);
             CREATE INDEX IF NOT EXISTS source_products_ean ON source_products (ean);
+            CREATE TABLE IF NOT EXISTS passes (
+                source TEXT PRIMARY KEY,
+                cursor TEXT,
+                started_at INTEGER,
+                finished_at INTEGER
+            );
             CREATE TABLE IF NOT EXISTS products (
                 ean TEXT PRIMARY KEY,
                 data TEXT NOT NULL,
@@ -168,6 +175,34 @@ impl Db {
         Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
     }
 
+    pub fn unfinished_pass(&self, source: &str) -> rusqlite::Result<Option<(String, i64)>> {
+        self.conn()
+            .query_row(
+                "SELECT cursor, started_at FROM passes WHERE source = ?1 AND cursor IS NOT NULL",
+                [source],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
+    pub fn save_pass(&self, source: &str, cursor: &str, started_at: i64) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT INTO passes (source, cursor, started_at) VALUES (?1, ?2, ?3)
+            ON CONFLICT (source) DO UPDATE SET cursor = excluded.cursor, started_at = excluded.started_at",
+            params![source, cursor, started_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn finish_pass(&self, source: &str) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT INTO passes (source, finished_at) VALUES (?1, ?2)
+            ON CONFLICT (source) DO UPDATE SET cursor = NULL, finished_at = excluded.finished_at",
+            params![source, now()],
+        )?;
+        Ok(())
+    }
+
     pub fn stats(&self) -> rusqlite::Result<Stats> {
         let conn = self.conn();
         let mut sources: BTreeMap<String, SourceStats> = BTreeMap::new();
@@ -181,6 +216,11 @@ impl Db {
         for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
             let (source, n) = row?;
             sources.entry(source).or_default().products = n;
+        }
+        let mut stmt = conn.prepare("SELECT source, finished_at FROM passes")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+            let (source, at) = row?;
+            sources.entry(source).or_default().last_pass_finished_at = at;
         }
         let products = conn.query_row("SELECT count(*) FROM products", [], |r| r.get(0))?;
         Ok(Stats { products, sources })
@@ -245,5 +285,17 @@ mod tests {
         db.conn().execute("UPDATE raw SET seen_at = 0", []).unwrap();
         db.mark_seen("meny", &["1".to_string()]).unwrap();
         assert_eq!(db.unseen_since("meny", 1).unwrap(), ["2"]);
+    }
+
+    #[test]
+    fn a_finished_pass_has_no_cursor() {
+        let db = Db::open(":memory:").unwrap();
+        db.save_pass("meny", "{}", 5).unwrap();
+        assert_eq!(
+            db.unfinished_pass("meny").unwrap(),
+            Some(("{}".to_string(), 5))
+        );
+        db.finish_pass("meny").unwrap();
+        assert_eq!(db.unfinished_pass("meny").unwrap(), None);
     }
 }

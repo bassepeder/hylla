@@ -68,8 +68,13 @@ impl Changes {
 
 pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
     let name = source.name();
-    let started = db::now();
-    let mut cursor = None;
+    let (mut cursor, started) = match db.unfinished_pass(name)? {
+        Some((cursor, started)) => {
+            info!(source = name, "continuing the last pass");
+            (Some(cursor), started)
+        }
+        None => (None, db::now()),
+    };
     let mut changes = Changes::default();
     loop {
         let page = retry(&format!("{name} list"), || source.list(cursor.as_deref())).await?;
@@ -101,7 +106,10 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
         changes.flush(search).await?;
         info!(source = name, listed = page.ids.len(), "page done");
         match page.next {
-            Some(next) => cursor = Some(next),
+            Some(next) => {
+                db.save_pass(name, &next, started)?;
+                cursor = Some(next);
+            }
             None => break,
         }
     }
@@ -111,5 +119,7 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
     for id in unseen {
         changes.remerge(db, db.remove(name, &id)?)?;
     }
-    changes.flush(search).await
+    changes.flush(search).await?;
+    db.finish_pass(name)?;
+    Ok(())
 }
