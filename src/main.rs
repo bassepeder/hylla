@@ -10,6 +10,7 @@ mod sources;
 use std::sync::Arc;
 
 use config::Config;
+use crawl::Crawler;
 use db::Db;
 use search::Search;
 use sources::{norgesgruppen::NorgesGruppen, vetduat::VetDuAt};
@@ -27,12 +28,14 @@ async fn main() -> anyhow::Result<()> {
     ));
     search.setup().await?;
 
-    let ng = NorgesGruppen::new(client.clone());
-    let vd = VetDuAt::new(client);
-    let (crawl_db, crawl_search) = (db.clone(), search.clone());
-    tokio::spawn(async move { crawl::run(ng, &crawl_db, &crawl_search).await });
-    let (crawl_db, crawl_search) = (db.clone(), search.clone());
-    tokio::spawn(async move { crawl::run(vd, &crawl_db, &crawl_search).await });
+    let crawler = Crawler {
+        db: db.clone(),
+        search: search.clone(),
+        client: client.clone(),
+        healthcheck: config.healthcheck,
+    };
+    crawler.spawn(NorgesGruppen::new(client.clone()));
+    crawler.spawn(VetDuAt::new(client));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     axum::serve(listener, api::router(db, search)).await?;

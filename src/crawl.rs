@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tracing::{error, info, warn};
@@ -12,12 +13,43 @@ const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const DELAY: Duration = Duration::from_millis(300);
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 
-pub async fn run(source: impl Source, db: &Db, search: &Search) {
-    loop {
-        if let Err(e) = pass(&source, db, search).await {
-            error!(source = source.name(), "pass failed: {e:#}");
+#[derive(Clone)]
+pub struct Crawler {
+    pub db: Arc<Db>,
+    pub search: Arc<Search>,
+    pub client: reqwest::Client,
+    // https://hc-ping.com/<ping key>, one check per source
+    pub healthcheck: Option<String>,
+}
+
+impl Crawler {
+    pub fn spawn(&self, source: impl Source + 'static) {
+        let crawler = self.clone();
+        tokio::spawn(async move { crawler.run(source).await });
+    }
+
+    async fn run(&self, source: impl Source) {
+        loop {
+            let result = pass(&source, &self.db, &self.search).await;
+            if let Err(e) = &result {
+                error!(source = source.name(), "pass failed: {e:#}");
+            }
+            self.report(source.name(), result).await;
+            tokio::time::sleep(BETWEEN_PASSES).await;
         }
-        tokio::time::sleep(BETWEEN_PASSES).await;
+    }
+
+    async fn report(&self, name: &str, result: anyhow::Result<()>) {
+        let Some(base) = &self.healthcheck else {
+            return;
+        };
+        let (url, body) = match result {
+            Ok(()) => (format!("{base}/{name}?create=1"), String::new()),
+            Err(e) => (format!("{base}/{name}/fail?create=1"), format!("{e:#}")),
+        };
+        if let Err(e) = self.client.post(url).body(body).send().await {
+            warn!(source = name, "healthcheck ping failed: {e}");
+        }
     }
 }
 

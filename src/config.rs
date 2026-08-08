@@ -5,6 +5,7 @@ pub struct Config {
     pub listen: String,
     pub meili_url: String,
     pub meili_key: Option<String>,
+    pub healthcheck: Option<String>,
 }
 
 fn var(name: &str, default: &str) -> String {
@@ -18,6 +19,7 @@ impl Config {
             listen: var("LISTEN_ADDR", "0.0.0.0:3000"),
             meili_url: var("MEILI_URL", "http://localhost:7700"),
             meili_key: env::var("MEILI_MASTER_KEY").ok().filter(|k| !k.is_empty()),
+            healthcheck: env::var("HEALTHCHECK_URL").ok().filter(|u| !u.is_empty()),
         }
     }
 }

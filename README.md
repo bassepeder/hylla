@@ -45,6 +45,11 @@ The first full pass takes a day or two, since it waits between requests.
 | `LISTEN_ADDR` | `0.0.0.0:3000` |
 | `MEILI_URL` | `http://localhost:7700` |
 | `MEILI_MASTER_KEY` | none |
+| `HEALTHCHECK_URL` | none |
+
+With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished pass
+pings a [healthchecks.io](https://healthchecks.io) check named after the source, and
+a failed one pings it as failed. The checks are created on the first ping.
 
 `docker compose up` runs it with Meilisearch and Caddy in front. Copy `.env.example`
 to `.env` first and fill in a domain and a key.
