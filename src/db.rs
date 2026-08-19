@@ -132,6 +132,14 @@ impl Db {
         tx.commit()
     }
 
+    pub fn fetched_count(&self, source: &str) -> rusqlite::Result<i64> {
+        self.conn().query_row(
+            "SELECT count(*) FROM raw WHERE source = ?1",
+            [source],
+            |r| r.get(0),
+        )
+    }
+
     pub fn unseen_since(&self, source: &str, since: i64) -> rusqlite::Result<Vec<String>> {
         let conn = self.conn();
         let mut stmt = conn.prepare("SELECT id FROM raw WHERE source = ?1 AND seen_at < ?2")?;

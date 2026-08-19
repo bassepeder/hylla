@@ -12,6 +12,8 @@ use crate::sources::Source;
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const DELAY: Duration = Duration::from_millis(300);
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
+// Missing more than this is more likely a broken listing than products leaving the shelves.
+const MAX_REMOVED: f64 = 0.1;
 
 #[derive(Clone)]
 pub struct Crawler {
@@ -146,12 +148,20 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
         }
     }
 
+    changes.flush(search).await?;
+    db.finish_pass(name)?;
+
     let unseen = db.unseen_since(name, started)?;
+    let total = db.fetched_count(name)?;
+    if unseen.len() as f64 > total as f64 * MAX_REMOVED {
+        anyhow::bail!(
+            "{} of {total} products weren't listed, keeping them",
+            unseen.len()
+        );
+    }
     info!(source = name, removed = unseen.len(), "pass done");
     for id in unseen {
         changes.remerge(db, db.remove(name, &id)?)?;
     }
-    changes.flush(search).await?;
-    db.finish_pass(name)?;
-    Ok(())
+    changes.flush(search).await
 }
