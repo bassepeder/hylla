@@ -25,8 +25,8 @@ GET /search?q=lettmelk&limit=10
 GET /stats
 ```
 
-Products come back as JSON with nutrition per 100 g or 100 ml and the sources it was
-found in.
+Products come back as JSON with nutrition per 100 g or 100 ml, allergens and the
+sources they were found in.
 
 ## Running it
 

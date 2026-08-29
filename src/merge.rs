@@ -34,7 +34,13 @@ pub fn merge(mut parts: Vec<(String, Product)>) -> Option<Merged> {
         nutrition: parts
             .iter()
             .map(|(_, p)| &p.nutrition)
-            .find(|n| !n.is_empty())
+            .find(|n| n.has_energy())
+            .cloned()
+            .unwrap_or_default(),
+        allergens: parts
+            .iter()
+            .map(|(_, p)| &p.allergens)
+            .find(|a| !a.is_empty())
             .cloned()
             .unwrap_or_default(),
         image: first(|p| p.image.as_ref()),

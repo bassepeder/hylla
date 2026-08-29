@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Page, Source};
-use crate::product::{Nutrition, Product};
+use crate::product::{Allergens, Nutrition, Product};
 
 const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
@@ -47,6 +47,10 @@ struct Package {
     ingredienser: Option<String>,
     #[serde(default)]
     deklarasjon_liste: Vec<String>,
+    #[serde(default)]
+    allergener_inneholder: Vec<String>,
+    #[serde(default)]
+    allergener_kan_inneholde: Vec<String>,
 }
 
 // Paging stops at MAX_HITS.
@@ -186,10 +190,18 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
             vendor: p.firma_navn,
             ingredients: p.ingredienser.map(|i| i.trim().to_string()),
             nutrition: nutrition(&p.deklarasjon_liste),
+            allergens: Allergens {
+                contains: lowercase(p.allergener_inneholder),
+                may_contain: lowercase(p.allergener_kan_inneholde),
+            },
             image: None,
         });
     }
     Ok(products)
+}
+
+fn lowercase(names: Vec<String>) -> Vec<String> {
+    names.into_iter().map(|n| n.to_lowercase()).collect()
 }
 
 // Lines look like "Energi kcal pr 100=362.0000".
@@ -260,5 +272,6 @@ mod tests {
         assert_eq!(p.nutrition.kcal, Some(362.0));
         assert_eq!(p.nutrition.saturated_fat, Some(25.0));
         assert_eq!(p.nutrition.salt, Some(0.1));
+        assert_eq!(p.allergens.contains, ["melk"]);
     }
 }

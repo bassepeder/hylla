@@ -15,8 +15,20 @@ pub struct Nutrition {
 }
 
 impl Nutrition {
+    pub fn has_energy(&self) -> bool {
+        self.kcal.is_some() || self.kj.is_some()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Allergens {
+    pub contains: Vec<String>,
+    pub may_contain: Vec<String>,
+}
+
+impl Allergens {
     pub fn is_empty(&self) -> bool {
-        self.kcal.is_none() && self.kj.is_none()
+        self.contains.is_empty() && self.may_contain.is_empty()
     }
 }
 
@@ -28,6 +40,8 @@ pub struct Product {
     pub vendor: Option<String>,
     pub ingredients: Option<String>,
     pub nutrition: Nutrition,
+    #[serde(default)]
+    pub allergens: Allergens,
     pub image: Option<String>,
 }
 

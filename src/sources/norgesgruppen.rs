@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Page, Source};
-use crate::product::{Nutrition, Product};
+use crate::product::{Allergens, Nutrition, Product};
 
 const API: &str = "https://platform-rest-prod.ngdata.no/api";
 const MENY: u32 = 1300;
@@ -24,7 +24,16 @@ struct Item {
     ingredients: Option<String>,
     #[serde(default)]
     nutritional_content: Vec<Nutrient>,
+    #[serde(default)]
+    allergens: Vec<Allergen>,
     image_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Allergen {
+    code: String,
+    display_name: String,
 }
 
 #[derive(Deserialize)]
@@ -179,6 +188,15 @@ fn parse(raw: &str) -> serde_json::Result<Product> {
         };
         *field = Some(n.amount);
     }
+    let mut allergens = Allergens::default();
+    for a in item.allergens {
+        let name = a.display_name.to_lowercase();
+        match a.code.as_str() {
+            "JA" => allergens.contains.push(name),
+            "KAN" => allergens.may_contain.push(name),
+            _ => {}
+        }
+    }
     Ok(Product {
         ean: item.ean,
         name: item.title.trim().to_string(),
@@ -186,6 +204,7 @@ fn parse(raw: &str) -> serde_json::Result<Product> {
         vendor: item.vendor,
         ingredients: item.ingredients,
         nutrition,
+        allergens,
         image: item
             .image_path
             .map(|p| format!("https://bilder.ngdata.no/{p}/medium.jpg")),
@@ -205,6 +224,8 @@ mod tests {
         assert_eq!(p.nutrition.kcal, Some(42.0));
         assert_eq!(p.nutrition.protein, Some(3.7));
         assert_eq!(p.nutrition.fiber, None);
+        assert_eq!(p.allergens.contains, ["melk"]);
+        assert!(p.allergens.may_contain.is_empty());
         assert_eq!(
             p.image.as_deref(),
             Some("https://bilder.ngdata.no/7048840000548/meny/medium.jpg")
