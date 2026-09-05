@@ -33,7 +33,7 @@ sources they were found in.
 It needs Meilisearch for search:
 
 ```sh
-docker run -p 7700:7700 getmeili/meilisearch:v1.45.0
+docker run -p 7700:7700 getmeili/meilisearch:v1.53.1
 cargo run
 ```
 
