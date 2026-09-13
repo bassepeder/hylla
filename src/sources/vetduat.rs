@@ -41,6 +41,8 @@ struct Response {
 #[serde(rename_all = "camelCase")]
 struct Package {
     gtin: Value,
+    #[serde(default)]
+    er_storhusholdningsprodukt: bool,
     markedsnavn: Option<String>,
     varemerke: Option<String>,
     firma_navn: Option<String>,
@@ -170,6 +172,9 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
     let res: Response = serde_json::from_str(raw)?;
     let mut products = Vec::new();
     for p in res.pakninger {
+        if p.er_storhusholdningsprodukt {
+            continue;
+        }
         let ean = match &p.gtin {
             Value::String(s) => s.clone(),
             Value::Number(n) => n.to_string(),
@@ -259,6 +264,17 @@ mod tests {
         assert!(!c.split(2500));
         c.advance(2500, 500);
         assert_eq!((c.prefixes[0].as_str(), c.skip), ("01", 0));
+    }
+
+    #[test]
+    fn leaves_out_catering_packs() {
+        let raw = r#"{"pakninger": [
+            {"gtin": 1, "markedsnavn": "Kakao 250 g", "erStorhusholdningsprodukt": false},
+            {"gtin": 2, "markedsnavn": "Kakao 5 kg", "erStorhusholdningsprodukt": true}
+        ]}"#;
+        let products = parse(raw).unwrap();
+        assert_eq!(products.len(), 1);
+        assert_eq!(products[0].ean, "1");
     }
 
     #[test]
