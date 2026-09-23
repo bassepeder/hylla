@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Page, Source};
-use crate::product::{Allergens, Nutrition, Product};
+use crate::product::{Allergens, Nutrition, Product, normalize_ean};
 
 const API: &str = "https://platform-rest-prod.ngdata.no/api";
 const MENY: u32 = 1300;
@@ -198,7 +198,7 @@ fn parse(raw: &str) -> serde_json::Result<Product> {
         }
     }
     Ok(Product {
-        ean: item.ean,
+        ean: normalize_ean(&item.ean),
         name: item.title.trim().to_string(),
         brand: item.brand,
         vendor: item.vendor,

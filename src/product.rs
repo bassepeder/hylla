@@ -51,3 +51,32 @@ pub struct Merged {
     pub product: Product,
     pub sources: Vec<String>,
 }
+
+// GTINs come zero-padded to 14 digits, or as numbers without their leading zeros.
+// Codes shorter than 8 digits are the stores' own.
+pub fn normalize_ean(ean: &str) -> String {
+    let ean = ean.trim();
+    if !ean.bytes().all(|b| b.is_ascii_digit()) {
+        return ean.to_string();
+    }
+    let digits = ean.trim_start_matches('0');
+    match digits.len() {
+        0..=7 => ean.to_string(),
+        9..=12 => format!("{digits:0>13}"),
+        _ => digits.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_barcodes() {
+        assert_eq!(normalize_ean("07048840000548"), "7048840000548");
+        assert_eq!(normalize_ean("7048840000548"), "7048840000548");
+        assert_eq!(normalize_ean("12345678901"), "0012345678901");
+        assert_eq!(normalize_ean("40084107"), "40084107");
+        assert_eq!(normalize_ean("4198"), "4198");
+    }
+}

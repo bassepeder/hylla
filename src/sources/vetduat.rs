@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Page, Source};
-use crate::product::{Allergens, Nutrition, Product};
+use crate::product::{Allergens, Nutrition, Product, normalize_ean};
 
 const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
@@ -176,8 +176,8 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
             continue;
         }
         let ean = match &p.gtin {
-            Value::String(s) => s.clone(),
-            Value::Number(n) => n.to_string(),
+            Value::String(s) => normalize_ean(s),
+            Value::Number(n) => normalize_ean(&n.to_string()),
             _ => continue,
         };
         let Some(name) = p

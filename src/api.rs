@@ -9,6 +9,7 @@ use serde::Deserialize;
 use tracing::error;
 
 use crate::db::Db;
+use crate::product::normalize_ean;
 use crate::search::Search;
 
 #[derive(Clone)]
@@ -31,6 +32,7 @@ fn failed(what: &str, e: anyhow::Error) -> Response {
 }
 
 async fn product(State(state): State<AppState>, Path(ean): Path<String>) -> Response {
+    let ean = normalize_ean(&ean);
     match state.db.product(&ean) {
         Ok(Some(p)) => Json(p).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
