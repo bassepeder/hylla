@@ -35,9 +35,9 @@ async fn main() -> anyhow::Result<()> {
         healthcheck: config.healthcheck,
     };
     crawler.spawn(NorgesGruppen::new(client.clone()));
-    crawler.spawn(VetDuAt::new(client));
+    crawler.spawn(VetDuAt::new(client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
-    axum::serve(listener, api::router(db, search)).await?;
+    axum::serve(listener, api::router(db, search, client)).await?;
     Ok(())
 }

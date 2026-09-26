@@ -23,10 +23,12 @@ removed when its source stops listing it.
 GET /products/7048840000548
 GET /search?q=lettmelk&limit=10
 GET /stats
+GET /images/vetduat/<gtin>/<gln>
 ```
 
 Products come back as JSON with nutrition per 100 g or 100 ml, allergens and the
-sources they were found in.
+sources they were found in. VetDuAt only sends its pictures to its own site, so
+pictures from there are links to `/images/vetduat/...` on Hylla, which fetches them.
 
 ## Running it
 

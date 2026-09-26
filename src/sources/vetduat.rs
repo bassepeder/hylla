@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 use super::{Page, Source};
 use crate::product::{Allergens, Nutrition, Product, normalize_ean};
 
-const API: &str = "https://vetduatbffapi.tradesolution.no/api";
+pub const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
-const ORIGIN: &str = "https://vetduat.no";
+pub const ORIGIN: &str = "https://vetduat.no";
 const PAGE_SIZE: u64 = 1000;
 // Paging past this many hits returns nothing.
 const MAX_HITS: u64 = 40_000;
@@ -41,6 +41,9 @@ struct Response {
 #[serde(rename_all = "camelCase")]
 struct Package {
     gtin: Value,
+    gln: Option<Value>,
+    #[serde(default)]
+    har_bilde: bool,
     #[serde(default)]
     er_storhusholdningsprodukt: bool,
     markedsnavn: Option<String>,
@@ -175,10 +178,13 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
         if p.er_storhusholdningsprodukt {
             continue;
         }
-        let ean = match &p.gtin {
-            Value::String(s) => normalize_ean(s),
-            Value::Number(n) => normalize_ean(&n.to_string()),
-            _ => continue,
+        let Some(gtin) = text(&p.gtin) else {
+            continue;
+        };
+        // Hylla's own route fetches these with the Origin header VetDuAt requires.
+        let image = match p.gln.as_ref().and_then(text) {
+            Some(gln) if p.har_bilde => Some(format!("/images/vetduat/{gtin}/{gln}")),
+            _ => None,
         };
         let Some(name) = p
             .markedsnavn
@@ -189,7 +195,7 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
             continue;
         };
         products.push(Product {
-            ean,
+            ean: normalize_ean(&gtin),
             name,
             brand: p.varemerke,
             vendor: p.firma_navn,
@@ -199,10 +205,18 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
                 contains: lowercase(p.allergener_inneholder),
                 may_contain: lowercase(p.allergener_kan_inneholde),
             },
-            image: None,
+            image,
         });
     }
     Ok(products)
+}
+
+fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
 }
 
 fn lowercase(names: Vec<String>) -> Vec<String> {
@@ -289,5 +303,9 @@ mod tests {
         assert_eq!(p.nutrition.saturated_fat, Some(25.0));
         assert_eq!(p.nutrition.salt, Some(0.1));
         assert_eq!(p.allergens.contains, ["melk"]);
+        assert_eq!(
+            p.image.as_deref(),
+            Some("/images/vetduat/7025110172716/7080001438623")
+        );
     }
 }
