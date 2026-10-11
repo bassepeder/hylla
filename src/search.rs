@@ -41,6 +41,11 @@ impl Search {
             .send()
             .await?
             .error_for_status()?;
+        self.request(Method::PATCH, &format!("/indexes/{INDEX}/settings"))
+            .json(&json!({ "searchableAttributes": ["name", "brand", "ean"] }))
+            .send()
+            .await?
+            .error_for_status()?;
         Ok(())
     }
 
