@@ -47,6 +47,8 @@ async fn product(State(state): State<AppState>, Path(ean): Path<String>) -> Resp
 struct SearchParams {
     q: String,
     limit: Option<usize>,
+    #[serde(default)]
+    nutrition: bool,
 }
 
 async fn search_products(
@@ -54,7 +56,11 @@ async fn search_products(
     Query(params): Query<SearchParams>,
 ) -> Response {
     let limit = params.limit.unwrap_or(20).min(100);
-    match state.search.search(&params.q, limit).await {
+    match state
+        .search
+        .search(&params.q, limit, params.nutrition)
+        .await
+    {
         Ok(hits) => Json(hits).into_response(),
         Err(e) => failed(&format!("search {:?}", params.q), e),
     }

@@ -27,8 +27,9 @@ GET /images/vetduat/<gtin>/<gln>
 ```
 
 Products come back as JSON with nutrition per 100 g or 100 ml, allergens and the
-sources they were found in. VetDuAt only sends its pictures to its own site, so
-pictures from there are links to `/images/vetduat/...` on Hylla, which fetches them.
+sources they were found in. Add `nutrition=true` to a search to leave out products
+without calories. VetDuAt only sends its pictures to its own site, so pictures from
+there are links to `/images/vetduat/...` on Hylla, which fetches them.
 
 ## Running it
 

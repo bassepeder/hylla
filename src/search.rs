@@ -42,7 +42,10 @@ impl Search {
             .await?
             .error_for_status()?;
         self.request(Method::PATCH, &format!("/indexes/{INDEX}/settings"))
-            .json(&json!({ "searchableAttributes": ["name", "brand", "ean"] }))
+            .json(&json!({
+                "searchableAttributes": ["name", "brand", "ean"],
+                "filterableAttributes": ["nutrition.kcal"]
+            }))
             .send()
             .await?
             .error_for_status()?;
@@ -61,10 +64,19 @@ impl Search {
         Ok(())
     }
 
-    pub async fn search(&self, query: &str, limit: usize) -> anyhow::Result<Vec<Merged>> {
+    pub async fn search(
+        &self,
+        query: &str,
+        limit: usize,
+        with_nutrition: bool,
+    ) -> anyhow::Result<Vec<Merged>> {
+        let mut body = json!({ "q": query, "limit": limit });
+        if with_nutrition {
+            body["filter"] = json!("nutrition.kcal IS NOT NULL");
+        }
         let res: SearchResponse = self
             .request(Method::POST, &format!("/indexes/{INDEX}/search"))
-            .json(&json!({ "q": query, "limit": limit }))
+            .json(&body)
             .send()
             .await?
             .error_for_status()?
