@@ -21,6 +21,8 @@ struct Item {
     title: String,
     brand: Option<String>,
     vendor: Option<String>,
+    category_name: Option<String>,
+    country_of_origin: Option<String>,
     ingredients: Option<String>,
     #[serde(default)]
     nutritional_content: Vec<Nutrient>,
@@ -202,6 +204,8 @@ fn parse(raw: &str) -> serde_json::Result<Product> {
         name: item.title.trim().to_string(),
         brand: item.brand,
         vendor: item.vendor,
+        category: item.category_name,
+        origin: item.country_of_origin,
         ingredients: item.ingredients,
         nutrition,
         allergens,
@@ -226,6 +230,8 @@ mod tests {
         assert_eq!(p.nutrition.fiber, None);
         assert_eq!(p.allergens.contains, ["melk"]);
         assert!(p.allergens.may_contain.is_empty());
+        assert_eq!(p.category.as_deref(), Some("Meieri & egg"));
+        assert_eq!(p.origin.as_deref(), Some("Norge"));
         assert_eq!(
             p.image.as_deref(),
             Some("https://bilder.ngdata.no/7048840000548/meny/medium.jpg")

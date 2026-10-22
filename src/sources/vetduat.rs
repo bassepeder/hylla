@@ -49,6 +49,8 @@ struct Package {
     markedsnavn: Option<String>,
     varemerke: Option<String>,
     firma_navn: Option<String>,
+    varegruppenavn: Option<String>,
+    produksjonsland: Option<String>,
     ingredienser: Option<String>,
     #[serde(default)]
     deklarasjon_liste: Vec<String>,
@@ -199,6 +201,8 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
             name,
             brand: p.varemerke,
             vendor: p.firma_navn,
+            category: p.varegruppenavn,
+            origin: p.produksjonsland,
             ingredients: p.ingredienser.map(|i| i.trim().to_string()),
             nutrition: nutrition(&p.deklarasjon_liste),
             allergens: Allergens {
@@ -303,6 +307,8 @@ mod tests {
         assert_eq!(p.nutrition.saturated_fat, Some(25.0));
         assert_eq!(p.nutrition.salt, Some(0.1));
         assert_eq!(p.allergens.contains, ["melk"]);
+        assert_eq!(p.category.as_deref(), Some("Fløte"));
+        assert_eq!(p.origin.as_deref(), Some("Norge"));
         assert_eq!(
             p.image.as_deref(),
             Some("/images/vetduat/7025110172716/7080001438623")

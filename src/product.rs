@@ -38,6 +38,8 @@ pub struct Product {
     pub name: String,
     pub brand: Option<String>,
     pub vendor: Option<String>,
+    pub category: Option<String>,
+    pub origin: Option<String>,
     pub ingredients: Option<String>,
     pub nutrition: Nutrition,
     #[serde(default)]
