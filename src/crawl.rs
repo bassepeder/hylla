@@ -1,7 +1,7 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::db::{self, Db};
 use crate::merge::merge;
@@ -12,6 +12,7 @@ use crate::sources::Source;
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const DELAY: Duration = Duration::from_millis(300);
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
+const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
 // Missing more than this is more likely a broken listing than products leaving the shelves.
 const MAX_REMOVED: f64 = 0.1;
 
@@ -110,16 +111,24 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
         None => (None, db::now()),
     };
     let mut changes = Changes::default();
+    let (mut listed, mut fetched, mut unreadable, mut gone) = (0, 0, 0, 0);
+    let mut logged = Instant::now();
     loop {
         let page = retry(&format!("{name} list"), || source.list(cursor.as_deref())).await?;
         db.mark_seen(name, &page.ids)?;
+        listed += page.ids.len();
         for id in &page.ids {
+            if logged.elapsed() > PROGRESS_EVERY {
+                info!(source = name, listed, fetched, unreadable, gone, "progress");
+                logged = Instant::now();
+            }
             if let Some(at) = db.fetched_at(name, id)?
                 && db::now() - at < REFRESH_AFTER
             {
                 continue;
             }
             tokio::time::sleep(DELAY).await;
+            fetched += 1;
             match retry(&format!("{name} {id}"), || source.fetch(id)).await? {
                 Some(raw) => {
                     match source.parse(&raw) {
@@ -127,18 +136,22 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
                             let eans = db.save_products(name, id, &products)?;
                             changes.remerge(db, eans)?;
                         }
-                        Err(e) => warn!(source = name, id, "can't read: {e}"),
+                        Err(e) => {
+                            unreadable += 1;
+                            warn!(source = name, id, "can't read: {e}");
+                        }
                     }
                     db.save_raw(name, id, &raw)?;
                 }
                 None => {
-                    info!(source = name, id, "gone");
+                    gone += 1;
+                    debug!(source = name, id, "gone");
                     changes.remerge(db, db.remove(name, id)?)?;
                 }
             }
         }
         changes.flush(search).await?;
-        info!(source = name, listed = page.ids.len(), "page done");
+        debug!(source = name, page = page.ids.len(), "page done");
         match page.next {
             Some(next) => {
                 db.save_pass(name, &next, started)?;
@@ -159,7 +172,15 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
             unseen.len()
         );
     }
-    info!(source = name, removed = unseen.len(), "pass done");
+    info!(
+        source = name,
+        listed,
+        fetched,
+        unreadable,
+        gone,
+        removed = unseen.len(),
+        "pass done"
+    );
     for id in unseen {
         changes.remerge(db, db.remove(name, &id)?)?;
     }
