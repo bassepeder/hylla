@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use tracing::error;
 
 use crate::db::Db;
-use crate::product::normalize_ean;
+use crate::product::{Merged, normalize_ean};
 use crate::search::Search;
 use crate::sources::vetduat;
 
@@ -34,10 +34,31 @@ fn failed(what: &str, e: anyhow::Error) -> Response {
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
-async fn product(State(state): State<AppState>, Path(ean): Path<String>) -> Response {
+// VetDuAt's pictures are paths on Hylla.
+fn full_links(headers: &HeaderMap, products: &mut [Merged]) {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let Some(host) = header("host") else {
+        return;
+    };
+    let scheme = header("x-forwarded-proto").unwrap_or("http");
+    for p in products {
+        if let Some(image) = p.product.image.as_mut().filter(|i| i.starts_with('/')) {
+            *image = format!("{scheme}://{host}{image}");
+        }
+    }
+}
+
+async fn product(
+    State(state): State<AppState>,
+    Path(ean): Path<String>,
+    headers: HeaderMap,
+) -> Response {
     let ean = normalize_ean(&ean);
     match state.db.product(&ean) {
-        Ok(Some(p)) => Json(p).into_response(),
+        Ok(Some(mut p)) => {
+            full_links(&headers, std::slice::from_mut(&mut p));
+            Json(p).into_response()
+        }
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => failed(&format!("product {ean}"), e),
     }
@@ -53,6 +74,7 @@ struct SearchParams {
 
 async fn search_products(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(params): Query<SearchParams>,
 ) -> Response {
     let limit = params.limit.unwrap_or(20).min(100);
@@ -61,7 +83,10 @@ async fn search_products(
         .search(&params.q, limit, params.nutrition)
         .await
     {
-        Ok(hits) => Json(hits).into_response(),
+        Ok(mut hits) => {
+            full_links(&headers, &mut hits);
+            Json(hits).into_response()
+        }
         Err(e) => failed(&format!("search {:?}", params.q), e),
     }
 }
@@ -111,5 +136,37 @@ async fn vetduat_image(
         )
             .into_response(),
         Err(e) => failed("vetduat image", e.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_pictures_back_to_hylla() {
+        let mut headers = HeaderMap::new();
+        headers.insert("host", "hylla.example.com".parse().unwrap());
+        headers.insert("x-forwarded-proto", "https".parse().unwrap());
+        let product = |image: &str| Merged {
+            product: crate::product::Product {
+                image: Some(image.into()),
+                ..Default::default()
+            },
+            sources: Vec::new(),
+        };
+        let mut products = [
+            product("/images/vetduat/1/2"),
+            product("https://bilder.ngdata.no/1/meny/medium.jpg"),
+        ];
+        full_links(&headers, &mut products);
+        assert_eq!(
+            products[0].product.image.as_deref(),
+            Some("https://hylla.example.com/images/vetduat/1/2")
+        );
+        assert_eq!(
+            products[1].product.image.as_deref(),
+            Some("https://bilder.ngdata.no/1/meny/medium.jpg")
+        );
     }
 }
