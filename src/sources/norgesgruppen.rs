@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Page, Source};
-use crate::product::{Allergens, Nutrition, Product, normalize_ean};
+use crate::product::{Allergens, Nutrition, Product, Size, normalize_ean};
 
 const API: &str = "https://platform-rest-prod.ngdata.no/api";
 const MENY: u32 = 1300;
@@ -23,6 +23,8 @@ struct Item {
     vendor: Option<String>,
     category_name: Option<String>,
     country_of_origin: Option<String>,
+    measurement_type: Option<String>,
+    measurement_value: Option<f64>,
     ingredients: Option<String>,
     #[serde(default)]
     nutritional_content: Vec<Nutrient>,
@@ -206,6 +208,10 @@ fn parse(raw: &str) -> serde_json::Result<Product> {
         vendor: item.vendor,
         category: item.category_name,
         origin: item.country_of_origin,
+        size: item
+            .measurement_value
+            .zip(item.measurement_type)
+            .and_then(|(amount, unit)| Size::new(amount, &unit)),
         ingredients: item.ingredients,
         nutrition,
         allergens,
@@ -232,6 +238,7 @@ mod tests {
         assert!(p.allergens.may_contain.is_empty());
         assert_eq!(p.category.as_deref(), Some("Meieri & egg"));
         assert_eq!(p.origin.as_deref(), Some("Norge"));
+        assert_eq!(p.size, Size::new(1750.0, "ml"));
         assert_eq!(
             p.image.as_deref(),
             Some("https://bilder.ngdata.no/7048840000548/meny/medium.jpg")

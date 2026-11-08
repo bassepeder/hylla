@@ -31,6 +31,7 @@ pub fn merge(mut parts: Vec<(String, Product)>) -> Option<Merged> {
         vendor: first(|p| p.vendor.as_ref()),
         category: first(|p| p.category.as_ref()),
         origin: first(|p| p.origin.as_ref()),
+        size: parts.iter().find_map(|(_, p)| p.size.clone()),
         ingredients: first(|p| p.ingredients.as_ref()),
         // Mixing values from two labels can give kcal that don't match the macros.
         nutrition: parts

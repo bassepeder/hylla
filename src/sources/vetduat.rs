@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Page, Source};
-use crate::product::{Allergens, Nutrition, Product, normalize_ean};
+use crate::product::{Allergens, Nutrition, Product, Size, normalize_ean};
 
 pub const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
@@ -51,6 +51,8 @@ struct Package {
     firma_navn: Option<String>,
     varegruppenavn: Option<String>,
     produksjonsland: Option<String>,
+    mengde: Option<f64>,
+    mengdetypeenhet: Option<String>,
     ingredienser: Option<String>,
     #[serde(default)]
     deklarasjon_liste: Vec<String>,
@@ -203,6 +205,10 @@ fn parse(raw: &str) -> serde_json::Result<Vec<Product>> {
             vendor: p.firma_navn,
             category: p.varegruppenavn,
             origin: p.produksjonsland,
+            size: p
+                .mengde
+                .zip(p.mengdetypeenhet)
+                .and_then(|(amount, unit)| Size::new(amount, &unit)),
             ingredients: p.ingredienser.map(|i| i.trim().to_string()),
             nutrition: nutrition(&p.deklarasjon_liste),
             allergens: Allergens {
@@ -309,6 +315,7 @@ mod tests {
         assert_eq!(p.allergens.contains, ["melk"]);
         assert_eq!(p.category.as_deref(), Some("Fløte"));
         assert_eq!(p.origin.as_deref(), Some("Norge"));
+        assert_eq!(p.size, Size::new(300.0, "ml"));
         assert_eq!(
             p.image.as_deref(),
             Some("/images/vetduat/7025110172716/7080001438623")
