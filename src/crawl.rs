@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 
+use crate::config;
 use crate::db::{self, Db};
 use crate::merge::merge;
 use crate::product::Merged;
@@ -10,7 +11,6 @@ use crate::search::Search;
 use crate::sources::Source;
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
-const DELAY: Duration = Duration::from_millis(300);
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
 // Missing more than this is more likely a broken listing than products leaving the shelves.
@@ -33,7 +33,8 @@ impl Crawler {
 
     async fn run(&self, source: impl Source) {
         loop {
-            let result = pass(&source, &self.db, &self.search).await;
+            let delay = config::delay(source.name());
+            let result = pass(&source, &self.db, &self.search, delay).await;
             if let Err(e) = &result {
                 error!(source = source.name(), "pass failed: {e:#}");
             }
@@ -101,7 +102,12 @@ impl Changes {
     }
 }
 
-pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
+pub async fn pass(
+    source: &impl Source,
+    db: &Db,
+    search: &Search,
+    delay: Duration,
+) -> anyhow::Result<()> {
     let name = source.name();
     let (mut cursor, started) = match db.unfinished_pass(name)? {
         Some((cursor, started)) => {
@@ -127,7 +133,7 @@ pub async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Res
             {
                 continue;
             }
-            tokio::time::sleep(DELAY).await;
+            tokio::time::sleep(delay).await;
             fetched += 1;
             match retry(&format!("{name} {id}"), || source.fetch(id)).await? {
                 Some(raw) => {

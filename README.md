@@ -49,6 +49,8 @@ The first full pass takes a day or two, since it waits between requests.
 | `MEILI_URL` | `http://localhost:7700` |
 | `MEILI_MASTER_KEY` | none |
 | `HEALTHCHECK_URL` | none |
+| `NORGESGRUPPEN_DELAY_MS` | `300` |
+| `VETDUAT_DELAY_MS` | `300` |
 
 With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished pass
 pings a [healthchecks.io](https://healthchecks.io) check named after the source, and

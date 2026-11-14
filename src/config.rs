@@ -1,4 +1,5 @@
 use std::env;
+use std::time::Duration;
 
 pub struct Config {
     pub database: String,
@@ -22,4 +23,9 @@ impl Config {
             healthcheck: env::var("HEALTHCHECK_URL").ok().filter(|u| !u.is_empty()),
         }
     }
+}
+
+pub fn delay(source: &str) -> Duration {
+    let ms = env::var(format!("{}_DELAY_MS", source.to_uppercase())).ok();
+    Duration::from_millis(ms.and_then(|ms| ms.parse().ok()).unwrap_or(300))
 }
