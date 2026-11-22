@@ -51,3 +51,70 @@ pub fn merge(mut parts: Vec<(String, Product)>) -> Option<Merged> {
     let sources = parts.into_iter().map(|(s, _)| s).collect();
     Some(Merged { product, sources })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::product::Nutrition;
+
+    fn product(name: &str, kcal: Option<f64>, protein: Option<f64>) -> Product {
+        Product {
+            ean: "7048840000548".into(),
+            name: name.into(),
+            nutrition: Nutrition {
+                kcal,
+                protein,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn norgesgruppen_wins_whatever_the_order() {
+        let merged = merge(vec![
+            (
+                "vetduat".into(),
+                product("Q Lettmelk 1% 1,75l", Some(41.0), None),
+            ),
+            (
+                "norgesgruppen".into(),
+                product("Lettmelk 1%", Some(42.0), Some(3.7)),
+            ),
+        ])
+        .unwrap();
+        assert_eq!(merged.product.name, "Lettmelk 1%");
+        assert_eq!(merged.product.nutrition.kcal, Some(42.0));
+        assert_eq!(merged.sources, ["norgesgruppen", "vetduat"]);
+    }
+
+    #[test]
+    fn nutrition_is_not_mixed() {
+        let merged = merge(vec![
+            (
+                "norgesgruppen".into(),
+                product("Lettmelk 1%", None, Some(3.7)),
+            ),
+            ("vetduat".into(), product("Q Lettmelk", Some(41.0), None)),
+        ])
+        .unwrap();
+        assert_eq!(merged.product.name, "Lettmelk 1%");
+        assert_eq!(merged.product.nutrition.kcal, Some(41.0));
+        assert_eq!(merged.product.nutrition.protein, None);
+    }
+
+    #[test]
+    fn empty_fields_fall_through() {
+        let mut ng = product("Lettmelk 1%", None, None);
+        ng.brand = Some(String::new());
+        let mut vd = product("Q Lettmelk", None, None);
+        vd.brand = Some("Q".into());
+        let merged = merge(vec![("norgesgruppen".into(), ng), ("vetduat".into(), vd)]).unwrap();
+        assert_eq!(merged.product.brand.as_deref(), Some("Q"));
+    }
+
+    #[test]
+    fn nothing_to_merge() {
+        assert_eq!(merge(vec![]), None);
+    }
+}
