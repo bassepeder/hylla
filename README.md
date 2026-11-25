@@ -56,5 +56,18 @@ With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished p
 pings a [healthchecks.io](https://healthchecks.io) check named after the source, and
 a failed one pings it as failed. The checks are created on the first ping.
 
-`docker compose up` runs it with Meilisearch and Caddy in front. Copy `.env.example`
-to `.env` first and fill in a domain and a key.
+## Deploying
+
+The smallest ARM server at Hetzner is plenty. Docker Compose runs Hylla,
+Meilisearch and Caddy, and Caddy gets the certificate.
+
+1. Point a domain at the server and install Docker.
+2. Clone the repository, copy `.env.example` to `.env` and fill it in:
+   - `DOMAIN`, the domain from step 1
+   - `MEILI_MASTER_KEY`, from `openssl rand -hex 24`
+   - `HEALTHCHECK_URL`, if you want it
+3. `docker compose up -d --build`
+
+`https://<domain>/stats` shows how far it has come, and `docker compose logs -f hylla`
+shows what it's doing. To update, `git pull` and run the same `docker compose`
+command again.
