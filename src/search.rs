@@ -7,6 +7,12 @@ use crate::product::Merged;
 const INDEX: &str = "products";
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IndexStats {
+    number_of_documents: u64,
+}
+
+#[derive(Deserialize)]
 struct SearchResponse {
     hits: Vec<Merged>,
 }
@@ -50,6 +56,18 @@ impl Search {
             .await?
             .error_for_status()?;
         Ok(())
+    }
+
+    pub async fn count(&self) -> anyhow::Result<u64> {
+        let res = self
+            .request(Method::GET, &format!("/indexes/{INDEX}/stats"))
+            .send()
+            .await?;
+        if res.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(0);
+        }
+        let stats: IndexStats = res.error_for_status()?.json().await?;
+        Ok(stats.number_of_documents)
     }
 
     pub async fn index(&self, products: &[Merged]) -> anyhow::Result<()> {

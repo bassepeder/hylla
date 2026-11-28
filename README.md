@@ -71,3 +71,6 @@ Meilisearch and Caddy, and Caddy gets the certificate.
 `https://<domain>/stats` shows how far it has come, and `docker compose logs -f hylla`
 shows what it's doing. To update, `git pull` and run the same `docker compose`
 command again.
+
+The SQLite file in the `hylla` volume is the only thing worth backing up. When the
+search index is empty, Hylla fills it from the database at startup.

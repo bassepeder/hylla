@@ -173,6 +173,18 @@ impl Db {
         Ok(())
     }
 
+    pub fn products_after(&self, ean: &str, limit: u32) -> anyhow::Result<Vec<Merged>> {
+        let conn = self.conn();
+        let mut stmt =
+            conn.prepare("SELECT data FROM products WHERE ean > ?1 ORDER BY ean LIMIT ?2")?;
+        let rows = stmt.query_map(params![ean, limit], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(serde_json::from_str(&row?)?);
+        }
+        Ok(out)
+    }
+
     pub fn product(&self, ean: &str) -> anyhow::Result<Option<Merged>> {
         let data: Option<String> = self
             .conn()

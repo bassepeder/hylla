@@ -27,6 +27,14 @@ async fn main() -> anyhow::Result<()> {
         config.meili_key,
     ));
     search.setup().await?;
+    if search.count().await? == 0 {
+        let (db, search) = (db.clone(), search.clone());
+        tokio::spawn(async move {
+            if let Err(e) = reindex(&db, &search).await {
+                tracing::error!("reindexing failed: {e:#}");
+            }
+        });
+    }
 
     let crawler = Crawler {
         db: db.clone(),
@@ -39,5 +47,21 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     axum::serve(listener, api::router(db, search, client)).await?;
+    Ok(())
+}
+
+async fn reindex(db: &Db, search: &Search) -> anyhow::Result<()> {
+    let mut last = String::new();
+    let mut count = 0;
+    loop {
+        let products = db.products_after(&last, 1000)?;
+        let Some(p) = products.last() else {
+            break;
+        };
+        last = p.product.ean.clone();
+        count += products.len();
+        search.index(&products).await?;
+    }
+    tracing::info!(count, "search index filled from the database");
     Ok(())
 }
