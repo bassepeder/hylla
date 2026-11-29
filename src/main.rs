@@ -46,8 +46,21 @@ async fn main() -> anyhow::Result<()> {
     crawler.spawn(VetDuAt::new(client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
-    axum::serve(listener, api::router(db, search, client)).await?;
+    axum::serve(listener, api::router(db, search, client))
+        .with_graceful_shutdown(shutdown())
+        .await?;
     Ok(())
+}
+
+// As PID 1 in a container, nothing stops the process on SIGTERM unless it handles it.
+async fn shutdown() {
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .expect("can't listen for SIGTERM");
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
+    tracing::info!("shutting down");
 }
 
 async fn reindex(db: &Db, search: &Search) -> anyhow::Result<()> {
