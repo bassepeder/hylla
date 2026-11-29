@@ -13,7 +13,7 @@ use config::Config;
 use crawl::Crawler;
 use db::Db;
 use search::Search;
-use sources::{norgesgruppen::NorgesGruppen, vetduat::VetDuAt};
+use sources::{norgesgruppen::NorgesGruppen, openfoodfacts::OpenFoodFacts, vetduat::VetDuAt};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -44,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
     };
     crawler.spawn(NorgesGruppen::new(client.clone()));
     crawler.spawn(VetDuAt::new(client.clone()));
+    crawler.spawn(OpenFoodFacts::new(client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     axum::serve(listener, api::router(db, search, client))

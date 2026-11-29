@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 
-use crate::config;
 use crate::db::{self, Db};
 use crate::merge::merge;
 use crate::product::Merged;
@@ -33,8 +32,7 @@ impl Crawler {
 
     async fn run(&self, source: impl Source) {
         loop {
-            let delay = config::delay(source.name());
-            let result = pass(&source, &self.db, &self.search, delay).await;
+            let result = pass(&source, &self.db, &self.search).await;
             if let Err(e) = &result {
                 error!(source = source.name(), "pass failed: {e:#}");
             }
@@ -102,12 +100,7 @@ impl Changes {
     }
 }
 
-pub async fn pass(
-    source: &impl Source,
-    db: &Db,
-    search: &Search,
-    delay: Duration,
-) -> anyhow::Result<()> {
+async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<()> {
     let name = source.name();
     let (mut cursor, started) = match db.unfinished_pass(name)? {
         Some((cursor, started)) => {
@@ -133,7 +126,7 @@ pub async fn pass(
             {
                 continue;
             }
-            tokio::time::sleep(delay).await;
+            tokio::time::sleep(source.delay()).await;
             fetched += 1;
             match retry(&format!("{name} {id}"), || source.fetch(id)).await? {
                 Some(raw) => {

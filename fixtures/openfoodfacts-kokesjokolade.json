@@ -1,0 +1,34 @@
+{
+  "code": "7032069719084",
+  "brands": [
+    "xx:rema-1000"
+  ],
+  "product_quantity": 100.0,
+  "product_quantity_unit": "g",
+  "allergens": [
+    "en:milk",
+    "en:soybeans"
+  ],
+  "nutriments": {
+    "energy-kcal_100g": 500.0,
+    "energy-kj_100g": 2086.0,
+    "fat_100g": 28.0,
+    "saturated-fat_100g": 16.0,
+    "carbohydrates_100g": 52.0,
+    "sugars_100g": 49.0,
+    "proteins_100g": 6.0,
+    "fiber_100g": 8.0,
+    "salt_100g": 0.08
+  },
+  "traces": [
+    "en:gluten",
+    "en:nuts",
+    "nb:pekannøtter"
+  ],
+  "product_name": "Mørk Kokesjokolade",
+  "product_name_nb": "Mørk Kokesjokolade",
+  "product_name_no": "Mørk Kokesjokolade",
+  "ingredients_text": "Kakaomasse (48 %), sukker (46 %), mysepulver av _melk_ (4 %), kakaosmør, emulgatorer (E 322 (soya), E 476 (vegetabilsk)), naturlig vaniljearoma. Kan inneholde spor av _hvete_, _bygg_, _hasselnøtter_, _pekannøtter_, _mandler_.",
+  "ingredients_text_nb": "Kakaomasse (48 %), sukker (46 %), mysepulver av _melk_ (4 %), kakaosmør, emulgatorer (E 322 (soya), E 476 (vegetabilsk)), naturlig vaniljearoma. Kan inneholde spor av _hvete_, _bygg_, _hasselnøtter_, _pekannøtter_, _mandler_.",
+  "image_front_url": "https://images.openfoodfacts.org/images/products/703/206/971/9084/front_nb.11.400.jpg"
+}
