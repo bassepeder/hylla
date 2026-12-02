@@ -13,7 +13,8 @@ use config::Config;
 use crawl::Crawler;
 use db::Db;
 use search::Search;
-use sources::{norgesgruppen::NorgesGruppen, openfoodfacts::OpenFoodFacts, vetduat::VetDuAt};
+use sources::norgesgruppen::{self, NorgesGruppen};
+use sources::{openfoodfacts::OpenFoodFacts, vetduat::VetDuAt};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -42,7 +43,13 @@ async fn main() -> anyhow::Result<()> {
         client: client.clone(),
         healthcheck: config.healthcheck,
     };
-    crawler.spawn(NorgesGruppen::new(client.clone()));
+    for chain in [
+        norgesgruppen::MENY,
+        norgesgruppen::SPAR,
+        norgesgruppen::JOKER,
+    ] {
+        crawler.spawn(NorgesGruppen::new(client.clone(), chain));
+    }
     crawler.spawn(VetDuAt::new(client.clone()));
     crawler.spawn(OpenFoodFacts::new(client.clone()));
 

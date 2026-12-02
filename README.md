@@ -10,15 +10,16 @@ and merging them into one product per barcode.
 
 - **VetDuAt**, Tradesolution's product database. Close to 100,000 products from the
   suppliers, including Coop's own brands.
-- **Meny's online store**, run by NorgesGruppen. Has the chain's own brands (First
-  Price, Eldorado and others) and cleaner nutrition data.
+- **Meny's, Spar's and Joker's online stores**, run by NorgesGruppen. They have the
+  chains' own brands (First Price, Eldorado and others) and cleaner nutrition data.
+  Spar and Joker add a few hundred products Meny doesn't sell.
 - **Open Food Facts**, the products sold in Norway. Volunteers type it in, so it comes
   last, but it has Rema 1000's own brands, which the other two don't.
 
 When several have a product, each field comes from the first source that has it, in
-the order Meny, VetDuAt, Open Food Facts, and the nutrition comes whole from one of
-them. A product is fetched again after two weeks, and removed when its source stops
-listing it.
+the order Meny, Spar, Joker, VetDuAt, Open Food Facts, and the nutrition comes whole
+from one of them. A product is fetched again after two weeks, and removed when its
+source stops listing it.
 
 ## API
 
@@ -52,7 +53,9 @@ The first full pass takes a day or two, since it waits between requests.
 | `MEILI_URL` | `http://localhost:7700` |
 | `MEILI_MASTER_KEY` | none |
 | `HEALTHCHECK_URL` | none |
-| `NORGESGRUPPEN_DELAY_MS` | `300` |
+| `MENY_DELAY_MS` | `300` |
+| `SPAR_DELAY_MS` | `300` |
+| `JOKER_DELAY_MS` | `300` |
 | `VETDUAT_DELAY_MS` | `300` |
 
 With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished pass

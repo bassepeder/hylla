@@ -4,9 +4,29 @@ use super::{Page, Source};
 use crate::product::{Allergens, Nutrition, Product, Size, normalize_ean};
 
 const API: &str = "https://platform-rest-prod.ngdata.no/api";
-const MENY: u32 = 1300;
-// Meny's online store
-const STORE: &str = "7080001150488";
+
+pub struct Chain {
+    name: &'static str,
+    id: u32,
+    // The chain's online store
+    store: &'static str,
+}
+
+pub const MENY: Chain = Chain {
+    name: "meny",
+    id: 1300,
+    store: "7080001150488",
+};
+pub const SPAR: Chain = Chain {
+    name: "spar",
+    id: 1210,
+    store: "7080001278137",
+};
+pub const JOKER: Chain = Chain {
+    name: "joker",
+    id: 1220,
+    store: "7080001215606",
+};
 
 #[derive(Deserialize)]
 struct Response {
@@ -91,11 +111,12 @@ struct Cursor {
 
 pub struct NorgesGruppen {
     client: reqwest::Client,
+    chain: Chain,
 }
 
 impl NorgesGruppen {
-    pub fn new(client: reqwest::Client) -> Self {
-        Self { client }
+    pub fn new(client: reqwest::Client, chain: Chain) -> Self {
+        Self { client, chain }
     }
 
     async fn search(
@@ -108,13 +129,13 @@ impl NorgesGruppen {
             ("search", String::new()),
             ("page_size", page_size.to_string()),
             ("page", page.to_string()),
-            ("store_id", STORE.to_string()),
+            ("store_id", self.chain.store.to_string()),
             ("full_response", "true".to_string()),
         ];
         if let Some(c) = category {
             query.push(("facet", format!("Categories:{c}")));
         }
-        let url = format!("{API}/episearch/{MENY}/products");
+        let url = format!("{API}/episearch/{}/products", self.chain.id);
         let res = self.client.get(url).query(&query).send().await?;
         Ok(res.error_for_status()?.json().await?)
     }
@@ -130,7 +151,7 @@ impl NorgesGruppen {
 
 impl Source for NorgesGruppen {
     fn name(&self) -> &'static str {
-        "norgesgruppen"
+        self.chain.name
     }
 
     async fn list(&self, cursor: Option<&str>) -> anyhow::Result<Page> {
@@ -160,8 +181,11 @@ impl Source for NorgesGruppen {
         Ok(Page { ids, next })
     }
 
-    async fn fetch(&self, ean: &str) -> anyhow::Result<Option<String>> {
-        let url = format!("{API}/products/{MENY}/{STORE}/{ean}?full_response=true");
+    async fn fetch(&self, id: &str) -> anyhow::Result<Option<String>> {
+        let Chain {
+            id: chain, store, ..
+        } = self.chain;
+        let url = format!("{API}/products/{chain}/{store}/{id}?full_response=true");
         let res = self.client.get(url).send().await?;
         if res.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);

@@ -1,8 +1,7 @@
 use crate::product::{Merged, Product};
 
-// NorgesGruppen's names are shorter, without the size and brand. Open Food Facts is
-// typed in by volunteers.
-const PRIORITY: [&str; 3] = ["norgesgruppen", "vetduat", "openfoodfacts"];
+// NorgesGruppen's chains have shorter names, without the size and brand.
+const PRIORITY: [&str; 5] = ["meny", "spar", "joker", "vetduat", "openfoodfacts"];
 
 fn rank(source: &str) -> usize {
     PRIORITY
@@ -72,30 +71,24 @@ mod tests {
     }
 
     #[test]
-    fn norgesgruppen_wins_whatever_the_order() {
+    fn meny_wins_whatever_the_order() {
         let merged = merge(vec![
             (
                 "vetduat".into(),
                 product("Q Lettmelk 1% 1,75l", Some(41.0), None),
             ),
-            (
-                "norgesgruppen".into(),
-                product("Lettmelk 1%", Some(42.0), Some(3.7)),
-            ),
+            ("meny".into(), product("Lettmelk 1%", Some(42.0), Some(3.7))),
         ])
         .unwrap();
         assert_eq!(merged.product.name, "Lettmelk 1%");
         assert_eq!(merged.product.nutrition.kcal, Some(42.0));
-        assert_eq!(merged.sources, ["norgesgruppen", "vetduat"]);
+        assert_eq!(merged.sources, ["meny", "vetduat"]);
     }
 
     #[test]
     fn nutrition_is_not_mixed() {
         let merged = merge(vec![
-            (
-                "norgesgruppen".into(),
-                product("Lettmelk 1%", None, Some(3.7)),
-            ),
+            ("meny".into(), product("Lettmelk 1%", None, Some(3.7))),
             ("vetduat".into(), product("Q Lettmelk", Some(41.0), None)),
         ])
         .unwrap();
@@ -110,7 +103,7 @@ mod tests {
         ng.brand = Some(String::new());
         let mut vd = product("Q Lettmelk", None, None);
         vd.brand = Some("Q".into());
-        let merged = merge(vec![("norgesgruppen".into(), ng), ("vetduat".into(), vd)]).unwrap();
+        let merged = merge(vec![("meny".into(), ng), ("vetduat".into(), vd)]).unwrap();
         assert_eq!(merged.product.brand.as_deref(), Some("Q"));
     }
 
