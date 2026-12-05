@@ -49,7 +49,11 @@ pub fn merge(mut parts: Vec<(String, Product)>) -> Option<Merged> {
         image: first(|p| p.image.as_ref()),
     };
     let sources = parts.into_iter().map(|(s, _)| s).collect();
-    Some(Merged { product, sources })
+    Some(Merged {
+        product,
+        sources,
+        discontinued: false,
+    })
 }
 
 #[cfg(test)]

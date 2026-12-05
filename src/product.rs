@@ -78,6 +78,7 @@ pub struct Merged {
     #[serde(flatten)]
     pub product: Product,
     pub sources: Vec<String>,
+    pub discontinued: bool,
 }
 
 // GTINs come zero-padded to 14 digits, or as numbers without their leading zeros.

@@ -43,6 +43,8 @@ impl Db {
                 body TEXT NOT NULL,
                 fetched_at INTEGER NOT NULL,
                 seen_at INTEGER NOT NULL,
+                -- 0 after a full pass that didn't list it
+                listed INTEGER NOT NULL DEFAULT 1,
                 PRIMARY KEY (source, id)
             );
             CREATE TABLE IF NOT EXISTS source_products (
@@ -107,44 +109,55 @@ impl Db {
         Ok(eans)
     }
 
-    pub fn remove(&self, source: &str, id: &str) -> rusqlite::Result<Vec<String>> {
-        let conn = self.conn();
-        let tx = conn.unchecked_transaction()?;
-        let eans = delete_products(&tx, source, id)?;
-        tx.execute(
-            "DELETE FROM raw WHERE source = ?1 AND id = ?2",
-            params![source, id],
-        )?;
-        tx.commit()?;
-        Ok(eans)
-    }
-
-    pub fn mark_seen(&self, source: &str, ids: &[String]) -> rusqlite::Result<()> {
+    // Returns the barcodes of products that were unlisted and are back.
+    pub fn mark_seen(&self, source: &str, ids: &[String]) -> rusqlite::Result<Vec<String>> {
         let conn = self.conn();
         let tx = conn.unchecked_transaction()?;
         let now = now();
+        let mut relisted = Vec::new();
         for id in ids {
+            let was_unlisted = tx.execute(
+                "UPDATE raw SET listed = 1 WHERE source = ?1 AND id = ?2 AND listed = 0",
+                params![source, id],
+            )? > 0;
+            if was_unlisted {
+                relisted.extend(eans(&tx, source, id)?);
+            }
             tx.execute(
                 "UPDATE raw SET seen_at = ?1 WHERE source = ?2 AND id = ?3",
                 params![now, source, id],
             )?;
         }
-        tx.commit()
+        tx.commit()?;
+        Ok(relisted)
     }
 
-    pub fn fetched_count(&self, source: &str) -> rusqlite::Result<i64> {
+    pub fn unlist_unseen(&self, source: &str, since: i64) -> rusqlite::Result<Vec<String>> {
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        let ids: Vec<String> = tx
+            .prepare(
+                "UPDATE raw SET listed = 0 WHERE source = ?1 AND listed = 1 AND seen_at < ?2
+                RETURNING id",
+            )?
+            .query_map(params![source, since], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut unlisted = Vec::new();
+        for id in ids {
+            unlisted.extend(eans(&tx, source, &id)?);
+        }
+        tx.commit()?;
+        Ok(unlisted)
+    }
+
+    pub fn listed(&self, ean: &str) -> rusqlite::Result<bool> {
         self.conn().query_row(
-            "SELECT count(*) FROM raw WHERE source = ?1",
-            [source],
+            "SELECT EXISTS (SELECT 1 FROM source_products s
+                JOIN raw r ON r.source = s.source AND r.id = s.id
+                WHERE s.ean = ?1 AND r.listed = 1)",
+            [ean],
             |r| r.get(0),
         )
-    }
-
-    pub fn unseen_since(&self, source: &str, since: i64) -> rusqlite::Result<Vec<String>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT id FROM raw WHERE source = ?1 AND seen_at < ?2")?;
-        stmt.query_map(params![source, since], |r| r.get(0))?
-            .collect()
     }
 
     pub fn source_products(&self, ean: &str) -> anyhow::Result<Vec<(String, Product)>> {
@@ -257,6 +270,11 @@ impl Db {
     }
 }
 
+fn eans(conn: &Connection, source: &str, id: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT ean FROM source_products WHERE source = ?1 AND id = ?2")?;
+    stmt.query_map(params![source, id], |r| r.get(0))?.collect()
+}
+
 fn delete_products(conn: &Connection, source: &str, id: &str) -> rusqlite::Result<Vec<String>> {
     let mut stmt =
         conn.prepare("DELETE FROM source_products WHERE source = ?1 AND id = ?2 RETURNING ean")?;
@@ -298,13 +316,25 @@ mod tests {
     }
 
     #[test]
-    fn finds_what_a_pass_did_not_list() {
+    fn unlists_what_a_pass_did_not_list_until_it_comes_back() {
         let db = Db::open(":memory:").unwrap();
-        db.save_raw("meny", "1", "{}").unwrap();
-        db.save_raw("meny", "2", "{}").unwrap();
+        let product = |ean: &str| Product {
+            ean: ean.into(),
+            ..Default::default()
+        };
+        for (id, ean) in [("1", "100"), ("2", "200")] {
+            db.save_raw("meny", id, "{}").unwrap();
+            db.save_products("meny", id, &[product(ean)]).unwrap();
+        }
         db.conn().execute("UPDATE raw SET seen_at = 0", []).unwrap();
-        db.mark_seen("meny", &["1".to_string()]).unwrap();
-        assert_eq!(db.unseen_since("meny", 1).unwrap(), ["2"]);
+
+        assert!(db.mark_seen("meny", &["1".to_string()]).unwrap().is_empty());
+        assert_eq!(db.unlist_unseen("meny", 1).unwrap(), ["200"]);
+        assert!(db.listed("100").unwrap());
+        assert!(!db.listed("200").unwrap());
+
+        assert_eq!(db.mark_seen("meny", &["2".to_string()]).unwrap(), ["200"]);
+        assert!(db.listed("200").unwrap());
     }
 
     #[test]

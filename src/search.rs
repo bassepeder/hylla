@@ -50,7 +50,17 @@ impl Search {
         self.request(Method::PATCH, &format!("/indexes/{INDEX}/settings"))
             .json(&json!({
                 "searchableAttributes": ["name", "brand", "ean"],
-                "filterableAttributes": ["nutrition.kcal"]
+                "filterableAttributes": ["nutrition.kcal"],
+                // Meilisearch's defaults, with discontinued products after equal matches
+                "rankingRules": [
+                    "words",
+                    "typo",
+                    "discontinued:asc",
+                    "proximity",
+                    "attribute",
+                    "sort",
+                    "exactness"
+                ]
             }))
             .send()
             .await?

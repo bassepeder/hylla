@@ -18,8 +18,10 @@ and merging them into one product per barcode.
 
 When several have a product, each field comes from the first source that has it, in
 the order Meny, Spar, Joker, VetDuAt, Open Food Facts, and the nutrition comes whole
-from one of them. A product is fetched again after two weeks, and removed when its
-source stops listing it.
+from one of them. A product is fetched again after two weeks. When a source stops
+listing it, Hylla keeps what it had, since people still have it in their cupboards.
+Once no source lists it, it's marked `"discontinued": true`, and search puts it after
+products that are still sold.
 
 ## API
 

@@ -154,6 +154,7 @@ mod tests {
                 ..Default::default()
             },
             sources: Vec::new(),
+            discontinued: false,
         };
         let mut products = [
             product("/images/vetduat/1/2"),

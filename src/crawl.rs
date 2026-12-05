@@ -12,8 +12,6 @@ use crate::sources::Source;
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
-// Missing more than this is more likely a broken listing than products leaving the shelves.
-const MAX_REMOVED: f64 = 0.1;
 
 #[derive(Clone)]
 pub struct Crawler {
@@ -82,7 +80,10 @@ struct Changes {
 impl Changes {
     fn remerge(&mut self, db: &Db, eans: Vec<String>) -> anyhow::Result<()> {
         for ean in eans {
-            let merged = merge(db.source_products(&ean)?);
+            let mut merged = merge(db.source_products(&ean)?);
+            if let Some(m) = &mut merged {
+                m.discontinued = !db.listed(&ean)?;
+            }
             db.save_merged(&ean, merged.as_ref())?;
             match merged {
                 Some(m) => self.index.push(m),
@@ -114,7 +115,7 @@ async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<
     let mut logged = Instant::now();
     loop {
         let page = retry(&format!("{name} list"), || source.list(cursor.as_deref())).await?;
-        db.mark_seen(name, &page.ids)?;
+        changes.remerge(db, db.mark_seen(name, &page.ids)?)?;
         listed += page.ids.len();
         for id in &page.ids {
             if logged.elapsed() > PROGRESS_EVERY {
@@ -130,6 +131,8 @@ async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<
             fetched += 1;
             match retry(&format!("{name} {id}"), || source.fetch(id)).await? {
                 Some(raw) => {
+                    // Merging reads the listed flag from this row.
+                    db.save_raw(name, id, &raw)?;
                     match source.parse(&raw) {
                         Ok(products) => {
                             let eans = db.save_products(name, id, &products)?;
@@ -140,12 +143,11 @@ async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<
                             warn!(source = name, id, "can't read: {e}");
                         }
                     }
-                    db.save_raw(name, id, &raw)?;
                 }
+                // People still scan things bought before they left the shelves.
                 None => {
                     gone += 1;
                     debug!(source = name, id, "gone");
-                    changes.remerge(db, db.remove(name, id)?)?;
                 }
             }
         }
@@ -160,28 +162,24 @@ async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<
         }
     }
 
+    // An empty listing means the source broke, not that every product left.
+    if listed == 0 {
+        anyhow::bail!("listed nothing");
+    }
+    let unlisted = db.unlist_unseen(name, started)?;
+    let unlisted_count = unlisted.len();
+    changes.remerge(db, unlisted)?;
     changes.flush(search).await?;
     db.finish_pass(name)?;
 
-    let unseen = db.unseen_since(name, started)?;
-    let total = db.fetched_count(name)?;
-    if unseen.len() as f64 > total as f64 * MAX_REMOVED {
-        anyhow::bail!(
-            "{} of {total} products weren't listed, keeping them",
-            unseen.len()
-        );
-    }
     info!(
         source = name,
         listed,
         fetched,
         unreadable,
         gone,
-        removed = unseen.len(),
+        unlisted = unlisted_count,
         "pass done"
     );
-    for id in unseen {
-        changes.remerge(db, db.remove(name, &id)?)?;
-    }
-    changes.flush(search).await
+    Ok(())
 }
