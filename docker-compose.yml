@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       MEILI_URL: http://meilisearch:7700
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       HEALTHCHECK_URL: ${HEALTHCHECK_URL:-}
     volumes:
       - hylla:/data
@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       MEILI_ENV: production
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_NO_ANALYTICS: "true"
     volumes:
       - meili:/meili_data
