@@ -37,6 +37,9 @@ sources they were found in. Add `nutrition=true` to a search to leave out produc
 without calories. VetDuAt only sends its pictures to its own site, so pictures from
 there are links to `/images/vetduat/...` on Hylla, which fetches them.
 
+Behind Caddy, send `Authorization: Bearer <HYLLA_API_KEY>`. Pictures don't need it, so
+a page can show them.
+
 ## Running it
 
 It needs Meilisearch for search:
@@ -72,13 +75,13 @@ Meilisearch and Caddy, and Caddy gets the certificate.
 1. Point a domain at the server and install Docker.
 2. Clone the repository, copy `.env.example` to `.env` and fill it in:
    - `DOMAIN`, the domain from step 1
-   - `MEILI_MASTER_KEY`, from `openssl rand -hex 24`
+   - `HYLLA_API_KEY` and `MEILI_MASTER_KEY`, each from `openssl rand -hex 24`
    - `HEALTHCHECK_URL`, if you want it
 3. `docker compose up -d --build`
 
-`https://<domain>/stats` shows how far it has come, and `docker compose logs -f hylla`
-shows what it's doing. To update, `git pull` and run the same `docker compose`
-command again.
+`curl -H "Authorization: Bearer <key>" https://<domain>/stats` shows how far it has
+come, and `docker compose logs -f hylla` shows what it's doing. To update, `git pull`
+and run the same `docker compose` command again.
 
 The SQLite file in the `hylla` volume is the only thing worth backing up. When the
 search index is empty, Hylla fills it from the database at startup.

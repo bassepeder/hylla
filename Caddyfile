@@ -1,3 +1,8 @@
 {$DOMAIN} {
+	@without_key {
+		not path /images/*
+		not header Authorization "Bearer {$HYLLA_API_KEY}"
+	}
+	respond @without_key 401
 	reverse_proxy hylla:3000
 }

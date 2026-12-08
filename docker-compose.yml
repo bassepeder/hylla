@@ -29,6 +29,7 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
+      HYLLA_API_KEY: ${HYLLA_API_KEY}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data

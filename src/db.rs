@@ -208,6 +208,15 @@ impl Db {
         Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
     }
 
+    pub fn has_vetduat_image(&self, ean: &str, image: &str) -> rusqlite::Result<bool> {
+        self.conn().query_row(
+            "SELECT EXISTS (SELECT 1 FROM source_products
+                WHERE source = 'vetduat' AND ean = ?1 AND json_extract(data, '$.image') = ?2)",
+            params![ean, image],
+            |r| r.get(0),
+        )
+    }
+
     pub fn unfinished_pass(&self, source: &str) -> rusqlite::Result<Option<(String, i64)>> {
         self.conn()
             .query_row(

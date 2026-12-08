@@ -106,6 +106,13 @@ async fn vetduat_image(
     if !numeric(&gtin) || !numeric(&gln) {
         return StatusCode::NOT_FOUND.into_response();
     }
+    // Pictures need no key.
+    let path = format!("/images/vetduat/{gtin}/{gln}");
+    match state.db.has_vetduat_image(&normalize_ean(&gtin), &path) {
+        Ok(true) => {}
+        Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+        Err(e) => return failed("vetduat image", e.into()),
+    }
     let url = format!("{}/images/medium/{gtin}/{gln}", vetduat::API);
     let res = match state
         .client
