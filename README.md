@@ -8,37 +8,58 @@ and merging them into one product per barcode.
 
 ## Sources
 
+- **Meny, Spar and Joker**, NorgesGruppen's online stores. The chains' own brands
+  (First Price, Eldorado and others) and the cleanest nutrition data.
 - **VetDuAt**, Tradesolution's product database. Close to 100,000 products from the
   suppliers, including Coop's own brands.
-- **Meny's, Spar's and Joker's online stores**, run by NorgesGruppen. They have the
-  chains' own brands (First Price, Eldorado and others) and cleaner nutrition data.
-  Spar and Joker add a few hundred products Meny doesn't sell.
-- **Open Food Facts**, the products sold in Norway. Volunteers type it in, so it comes
-  last, but it has Rema 1000's own brands, which the other two don't.
+- **Open Food Facts**, what's in it from Norway. Typed in by volunteers, but it has
+  Rema 1000's own brands.
 
-When several have a product, each field comes from the first source that has it, in
-the order Meny, Spar, Joker, VetDuAt, Open Food Facts, and the nutrition comes whole
-from one of them. A product is fetched again after two weeks. When a source stops
-listing it, Hylla keeps what it had, since people still have it in their cupboards.
-Once no source lists it, it's marked `"discontinued": true`, and search puts it after
-products that are still sold.
+When several sources have a product, each field comes from the first one in that
+list, and the nutrition comes whole from one of them. Products are fetched again after
+two weeks. When a source drops a product, Hylla keeps it, and marks it `discontinued`
+once no source has it. Those come last in search.
 
 ## API
 
 ```
-GET /products/7048840000548
-GET /search?q=lettmelk&limit=10
+GET /products/7041614000867
+GET /search?q=grovbrød&limit=10
 GET /stats
 GET /images/vetduat/<gtin>/<gln>
 ```
 
-Products come back as JSON with nutrition per 100 g or 100 ml, allergens and the
-sources they were found in. Add `nutrition=true` to a search to leave out products
-without calories. VetDuAt only sends its pictures to its own site, so pictures from
-there are links to `/images/vetduat/...` on Hylla, which fetches them.
-
 Behind Caddy, send `Authorization: Bearer <HYLLA_API_KEY>`. Pictures don't need it, so
 a page can show them.
+
+A product looks like this:
+
+```json
+{
+  "ean": "7041614000867",
+  "name": "Hverdagsgrovt",
+  "brand": "Bakehuset",
+  "vendor": "Bakehuset direkte",
+  "category": "Bakeri",
+  "origin": "Norge",
+  "size": { "amount": 750.0, "unit": "g" },
+  "ingredients": "Vann, sammalt hvete (28,1 %), hvetemel, sammalt rug (10,0 %), ...",
+  "nutrition": {
+    "kcal": 242.0, "kj": 1015.0, "fat": 3.4, "saturated_fat": 0.5, "carbs": 39.6,
+    "sugars": 1.4, "fiber": 7.0, "protein": 9.4, "salt": 0.9
+  },
+  "allergens": { "contains": ["gluten"], "may_contain": ["melk", "sesam", "soya"] },
+  "image": "https://bilder.ngdata.no/7041614000867/meny/medium.jpg",
+  "sources": ["meny", "spar", "joker"],
+  "discontinued": false
+}
+```
+
+Nutrition is per 100 g or 100 ml. Search returns a list of these, 20 by default and
+at most 100. Add `nutrition=true` to leave out products without calories.
+
+VetDuAt only sends its pictures to its own site, so pictures from there are links to
+`/images/vetduat/...` on Hylla, which fetches them.
 
 ## Running it
 
