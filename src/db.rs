@@ -18,6 +18,7 @@ pub struct SourceStats {
 #[derive(Debug, Serialize)]
 pub struct Stats {
     pub products: i64,
+    pub discontinued: i64,
     pub sources: BTreeMap<String, SourceStats>,
 }
 
@@ -265,7 +266,16 @@ impl Db {
             sources.entry(source).or_default().last_pass_finished_at = at;
         }
         let products = conn.query_row("SELECT count(*) FROM products", [], |r| r.get(0))?;
-        Ok(Stats { products, sources })
+        let discontinued = conn.query_row(
+            "SELECT count(*) FROM products WHERE json_extract(data, '$.discontinued')",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(Stats {
+            products,
+            discontinued,
+            sources,
+        })
     }
 
     pub fn fetched_at(&self, source: &str, id: &str) -> rusqlite::Result<Option<i64>> {

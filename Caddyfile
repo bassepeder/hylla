@@ -1,5 +1,9 @@
 {$DOMAIN} {
+	basic_auth /status {
+		hylla {$STATUS_PASSWORD_HASH}
+	}
 	@without_key {
+		not path /status
 		not path /images/*
 		not header Authorization "Bearer {$HYLLA_API_KEY}"
 	}

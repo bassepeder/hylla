@@ -26,11 +26,13 @@ once no source has it. Those come last in search.
 GET /products/7041614000867
 GET /search?q=grovbrød&limit=10
 GET /stats
+GET /status
 GET /images/vetduat/<gtin>/<gln>
 ```
 
 Behind Caddy, send `Authorization: Bearer <HYLLA_API_KEY>`. Pictures don't need it, so
-a page can show them.
+a page can show them. `/status` is a page for the browser, and asks for the user
+`hylla` and the password behind `STATUS_PASSWORD_HASH`.
 
 A product looks like this:
 
@@ -97,12 +99,14 @@ Meilisearch and Caddy, and Caddy gets the certificate.
 2. Clone the repository, copy `.env.example` to `.env` and fill it in:
    - `DOMAIN`, the domain from step 1
    - `HYLLA_API_KEY` and `MEILI_MASTER_KEY`, each from `openssl rand -hex 24`
+   - `STATUS_PASSWORD_HASH`, from `docker run --rm caddy:2 caddy hash-password`,
+     in single quotes
    - `HEALTHCHECK_URL`, if you want it
 3. `docker compose up -d --build`
 
-`curl -H "Authorization: Bearer <key>" https://<domain>/stats` shows how far it has
-come, and `docker compose logs -f hylla` shows what it's doing. To update, `git pull`
-and run the same `docker compose` command again.
+`https://<domain>/status` shows how far it has come, and `docker compose logs -f hylla`
+shows what it's doing. To update, `git pull` and run the same `docker compose`
+command again.
 
 The SQLite file in the `hylla` volume is the only thing worth backing up. When the
 search index is empty, Hylla fills it from the database at startup.

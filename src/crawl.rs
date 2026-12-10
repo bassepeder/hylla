@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
@@ -13,6 +14,15 @@ const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
 
+#[derive(Clone, Copy)]
+pub enum Activity {
+    Running { since: i64 },
+    Done,
+    Failed { at: i64 },
+}
+
+pub type Activities = Arc<Mutex<BTreeMap<&'static str, Activity>>>;
+
 #[derive(Clone)]
 pub struct Crawler {
     pub db: Arc<Db>,
@@ -20,6 +30,7 @@ pub struct Crawler {
     pub client: reqwest::Client,
     // https://hc-ping.com/<ping key>, one check per source
     pub healthcheck: Option<String>,
+    pub activities: Activities,
 }
 
 impl Crawler {
@@ -29,14 +40,27 @@ impl Crawler {
     }
 
     async fn run(&self, source: impl Source) {
+        let name = source.name();
         loop {
+            self.set(name, Activity::Running { since: db::now() });
             let result = pass(&source, &self.db, &self.search).await;
             if let Err(e) = &result {
-                error!(source = source.name(), "pass failed: {e:#}");
+                error!(source = name, "pass failed: {e:#}");
             }
-            self.report(source.name(), result).await;
+            self.set(
+                name,
+                match result {
+                    Ok(()) => Activity::Done,
+                    Err(_) => Activity::Failed { at: db::now() },
+                },
+            );
+            self.report(name, result).await;
             tokio::time::sleep(BETWEEN_PASSES).await;
         }
+    }
+
+    fn set(&self, name: &'static str, activity: Activity) {
+        self.activities.lock().unwrap().insert(name, activity);
     }
 
     async fn report(&self, name: &str, result: anyhow::Result<()>) {

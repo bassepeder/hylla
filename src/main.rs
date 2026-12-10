@@ -10,7 +10,7 @@ mod sources;
 use std::sync::Arc;
 
 use config::Config;
-use crawl::Crawler;
+use crawl::{Activities, Crawler};
 use db::Db;
 use search::Search;
 use sources::norgesgruppen::{self, NorgesGruppen};
@@ -42,6 +42,7 @@ async fn main() -> anyhow::Result<()> {
         search: search.clone(),
         client: client.clone(),
         healthcheck: config.healthcheck,
+        activities: Activities::default(),
     };
     for chain in [
         norgesgruppen::MENY,
@@ -54,7 +55,8 @@ async fn main() -> anyhow::Result<()> {
     crawler.spawn(OpenFoodFacts::new(client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
-    axum::serve(listener, api::router(db, search, client))
+    let api = api::router(db, search, client, crawler.activities.clone());
+    axum::serve(listener, api)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
