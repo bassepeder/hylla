@@ -28,6 +28,10 @@ async fn main() -> anyhow::Result<()> {
         config.meili_key,
     ));
     search.setup().await?;
+    if std::env::args().nth(1).as_deref() == Some("import-kassalapp") {
+        let key = std::env::var("KASSAL_API_KEY")?;
+        return crawl::import_kassalapp(&db, &search, &client, &key).await;
+    }
     if search.count().await? == 0 {
         let (db, search) = (db.clone(), search.clone());
         tokio::spawn(async move {

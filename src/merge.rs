@@ -1,7 +1,14 @@
 use crate::product::{Merged, Product};
 
 // NorgesGruppen's chains have shorter names, without the size and brand.
-const PRIORITY: [&str; 5] = ["meny", "spar", "joker", "vetduat", "openfoodfacts"];
+const PRIORITY: [&str; 6] = [
+    "meny",
+    "spar",
+    "joker",
+    "vetduat",
+    "openfoodfacts",
+    "kassalapp",
+];
 
 fn rank(source: &str) -> usize {
     PRIORITY

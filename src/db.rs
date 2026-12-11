@@ -133,6 +133,21 @@ impl Db {
         Ok(relisted)
     }
 
+    pub fn days_ago(&self, days: u32) -> rusqlite::Result<String> {
+        self.conn()
+            .query_row("SELECT date('now', ?1)", [format!("-{days} days")], |r| {
+                r.get(0)
+            })
+    }
+
+    pub fn set_listed(&self, source: &str, id: &str, listed: bool) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "UPDATE raw SET listed = ?1 WHERE source = ?2 AND id = ?3",
+            params![listed, source, id],
+        )?;
+        Ok(())
+    }
+
     pub fn unlist_unseen(&self, source: &str, since: i64) -> rusqlite::Result<Vec<String>> {
         let conn = self.conn();
         let tx = conn.unchecked_transaction()?;
@@ -151,11 +166,12 @@ impl Db {
         Ok(unlisted)
     }
 
+    // Kassalapp was imported once and never hears that a product is gone.
     pub fn listed(&self, ean: &str) -> rusqlite::Result<bool> {
         self.conn().query_row(
-            "SELECT EXISTS (SELECT 1 FROM source_products s
-                JOIN raw r ON r.source = s.source AND r.id = s.id
-                WHERE s.ean = ?1 AND r.listed = 1)",
+            "SELECT coalesce(max(r.listed) FILTER (WHERE s.source != 'kassalapp'), max(r.listed), 0)
+            FROM source_products s JOIN raw r ON r.source = s.source AND r.id = s.id
+            WHERE s.ean = ?1",
             [ean],
             |r| r.get(0),
         )
@@ -354,6 +370,25 @@ mod tests {
 
         assert_eq!(db.mark_seen("meny", &["2".to_string()]).unwrap(), ["200"]);
         assert!(db.listed("200").unwrap());
+    }
+
+    #[test]
+    fn a_crawled_source_decides_over_kassalapp() {
+        let db = Db::open(":memory:").unwrap();
+        let product = Product {
+            ean: "100".into(),
+            ..Default::default()
+        };
+        db.save_raw("kassalapp", "100", "{}").unwrap();
+        db.save_products("kassalapp", "100", std::slice::from_ref(&product))
+            .unwrap();
+        assert!(db.listed("100").unwrap());
+
+        db.save_raw("meny", "100", "{}").unwrap();
+        db.save_products("meny", "100", &[product]).unwrap();
+        db.set_listed("meny", "100", false).unwrap();
+        assert!(!db.listed("100").unwrap());
+        assert!(!db.listed("no such barcode").unwrap());
     }
 
     #[test]

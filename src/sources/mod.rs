@@ -1,3 +1,4 @@
+pub mod kassalapp;
 pub mod norgesgruppen;
 pub mod openfoodfacts;
 pub mod vetduat;

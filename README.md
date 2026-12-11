@@ -14,6 +14,9 @@ and merging them into one product per barcode.
   suppliers, including Coop's own brands.
 - **Open Food Facts**, what's in it from Norway. Typed in by volunteers, but it has
   Rema 1000's own brands.
+- **[Kassalapp](https://kassal.app)**, imported once. It keeps products after the
+  stores drop them, so the older products here come from there. Thanks to them for an
+  open API.
 
 When several sources have a product, each field comes from the first one in that
 list, and the nutrition comes whole from one of them. Products are fetched again after
@@ -90,6 +93,10 @@ With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished p
 pings a [healthchecks.io](https://healthchecks.io) check named after the source, and
 a failed one pings it as failed. The checks are created on the first ping.
 
+The Kassalapp import needs an API key from them, which is free. Run
+`KASSAL_API_KEY=<key> cargo run -- import-kassalapp` with the crawler stopped, since
+both write to the database. It takes about an hour and ends by itself.
+
 ## Deploying
 
 The smallest ARM server at Hetzner is plenty. Docker Compose runs Hylla,
@@ -107,6 +114,14 @@ Meilisearch and Caddy, and Caddy gets the certificate.
 `https://<domain>/status` shows how far it has come, and `docker compose logs -f hylla`
 shows what it's doing. To update, `git pull` and run the same `docker compose`
 command again.
+
+On the server, the Kassalapp import is:
+
+```sh
+docker compose stop hylla
+docker compose run --rm -e KASSAL_API_KEY=<key> hylla hylla import-kassalapp
+docker compose start hylla
+```
 
 The SQLite file in the `hylla` volume is the only thing worth backing up. When the
 search index is empty, Hylla fills it from the database at startup.

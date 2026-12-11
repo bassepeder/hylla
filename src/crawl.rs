@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use crate::db::{self, Db};
 use crate::merge::merge;
 use crate::product::Merged;
 use crate::search::Search;
-use crate::sources::Source;
+use crate::sources::{Source, kassalapp};
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
@@ -205,5 +205,47 @@ async fn pass(source: &impl Source, db: &Db, search: &Search) -> anyhow::Result<
         unlisted = unlisted_count,
         "pass done"
     );
+    Ok(())
+}
+
+// Kassalapp keeps products the stores have dropped.
+pub async fn import_kassalapp(
+    db: &Db,
+    search: &Search,
+    client: &reqwest::Client,
+    key: &str,
+) -> anyhow::Result<()> {
+    const NAME: &str = "kassalapp";
+    // Kassalapp's own rule is that a price is out of date after two weeks.
+    let since = db.days_ago(14)?;
+    let mut page = 1;
+    // The same barcode comes once per store.
+    let mut seen: HashMap<String, (usize, bool)> = HashMap::new();
+    let mut changes = Changes::default();
+    loop {
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        let what = format!("{NAME} page {page}");
+        let Some(found) = retry(&what, || kassalapp::page(client, key, page, &since)).await? else {
+            break;
+        };
+        for f in found {
+            let ean = f.product.ean.clone();
+            let (detail, sold) = seen.get(&ean).copied().unwrap_or((0, false));
+            if f.detail > detail {
+                db.save_raw(NAME, &ean, &f.raw)?;
+                db.save_products(NAME, &ean, &[f.product])?;
+            }
+            seen.insert(ean.clone(), (detail.max(f.detail), sold || f.sold));
+            db.set_listed(NAME, &ean, sold || f.sold)?;
+            changes.remerge(db, vec![ean])?;
+        }
+        changes.flush(search).await?;
+        if page % 50 == 0 {
+            info!(page, products = seen.len(), "kassalapp import");
+        }
+        page += 1;
+    }
+    db.finish_pass(NAME)?;
+    info!(products = seen.len(), "kassalapp import done");
     Ok(())
 }
