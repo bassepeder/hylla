@@ -67,6 +67,12 @@ impl Db {
                 ean TEXT PRIMARY KEY,
                 data TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS pictures (
+                ean TEXT PRIMARY KEY,
+                -- NULL when none was found
+                url TEXT,
+                checked_at INTEGER NOT NULL
             );",
         )?;
         Ok(Self {
@@ -228,10 +234,46 @@ impl Db {
     pub fn has_vetduat_image(&self, ean: &str, image: &str) -> rusqlite::Result<bool> {
         self.conn().query_row(
             "SELECT EXISTS (SELECT 1 FROM source_products
-                WHERE source = 'vetduat' AND ean = ?1 AND json_extract(data, '$.image') = ?2)",
+                WHERE source = 'vetduat' AND ean = ?1 AND json_extract(data, '$.image') = ?2)
+                OR EXISTS (SELECT 1 FROM pictures WHERE ean = ?1 AND url = ?2)",
             params![ean, image],
             |r| r.get(0),
         )
+    }
+
+    pub fn picture(&self, ean: &str) -> rusqlite::Result<Option<String>> {
+        self.conn()
+            .query_row("SELECT url FROM pictures WHERE ean = ?1", [ean], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map(Option::flatten)
+    }
+
+    pub fn save_picture(&self, ean: &str, url: Option<&str>) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT OR REPLACE INTO pictures (ean, url, checked_at) VALUES (?1, ?2, ?3)",
+            params![ean, url, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn without_picture(
+        &self,
+        after: &str,
+        since: i64,
+        limit: u32,
+    ) -> rusqlite::Result<Vec<(String, Option<String>)>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT p.ean, json_extract(p.data, '$.brand') FROM products p
+            LEFT JOIN pictures c ON c.ean = p.ean
+            WHERE p.ean > ?1 AND json_extract(p.data, '$.image') IS NULL
+                AND (c.ean IS NULL OR c.checked_at < ?2)
+            ORDER BY p.ean LIMIT ?3",
+        )?;
+        stmt.query_map(params![after, since, limit], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
     }
 
     pub fn unfinished_pass(&self, source: &str) -> rusqlite::Result<Option<(String, i64)>> {
@@ -389,6 +431,37 @@ mod tests {
         db.set_listed("meny", "100", false).unwrap();
         assert!(!db.listed("100").unwrap());
         assert!(!db.listed("no such barcode").unwrap());
+    }
+
+    #[test]
+    fn lists_products_without_a_picture_once() {
+        let db = Db::open(":memory:").unwrap();
+        for (ean, image) in [("100", None), ("200", Some("https://example.com/200.jpg"))] {
+            let merged = Merged {
+                product: Product {
+                    ean: ean.into(),
+                    image: image.map(String::from),
+                    ..Default::default()
+                },
+                sources: Vec::new(),
+                discontinued: false,
+            };
+            db.save_merged(ean, Some(&merged)).unwrap();
+        }
+        let eans = |db: &Db| -> Vec<String> {
+            let rows = db.without_picture("", now() - 60, 10).unwrap();
+            rows.into_iter().map(|(ean, _)| ean).collect()
+        };
+        assert_eq!(eans(&db), ["100"]);
+
+        db.save_picture("100", Some("/images/vetduat/100/7080004500624"))
+            .unwrap();
+        assert!(eans(&db).is_empty());
+        assert!(
+            db.has_vetduat_image("100", "/images/vetduat/100/7080004500624")
+                .unwrap()
+        );
+        assert_eq!(db.picture("200").unwrap(), None);
     }
 
     #[test]

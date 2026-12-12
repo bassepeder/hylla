@@ -64,7 +64,9 @@ Nutrition is per 100 g or 100 ml. Search returns a list of these, 20 by default 
 at most 100. Add `nutrition=true` to leave out products without calories.
 
 VetDuAt only sends its pictures to its own site, so pictures from there are links to
-`/images/vetduat/...` on Hylla, which fetches them.
+`/images/vetduat/...` on Hylla, which fetches them. Products without a picture from any
+source get one from Coop's picture server, or from VetDuAt for REMA 1000's own goods, if
+they have it.
 
 ## Running it
 
@@ -88,6 +90,7 @@ The first full pass takes a day or two, since it waits between requests.
 | `SPAR_DELAY_MS` | `300` |
 | `JOKER_DELAY_MS` | `300` |
 | `VETDUAT_DELAY_MS` | `300` |
+| `PICTURES_DELAY_MS` | `300` |
 
 With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished pass
 pings a [healthchecks.io](https://healthchecks.io) check named after the source, and

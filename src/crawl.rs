@@ -4,15 +4,17 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 
+use crate::config;
 use crate::db::{self, Db};
 use crate::merge::merge;
 use crate::product::Merged;
 use crate::search::Search;
-use crate::sources::{Source, kassalapp};
+use crate::sources::{Source, kassalapp, vetduat};
 
 const REFRESH_AFTER: i64 = 14 * 24 * 60 * 60;
 const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
+const RECHECK_PICTURE_AFTER: i64 = 30 * 24 * 60 * 60;
 
 #[derive(Clone, Copy)]
 pub enum Activity {
@@ -107,6 +109,9 @@ impl Changes {
             let mut merged = merge(db.source_products(&ean)?);
             if let Some(m) = &mut merged {
                 m.discontinued = !db.listed(&ean)?;
+                if m.product.image.is_none() {
+                    m.product.image = db.picture(&ean)?;
+                }
             }
             db.save_merged(&ean, merged.as_ref())?;
             match merged {
@@ -248,4 +253,66 @@ pub async fn import_kassalapp(
     db.finish_pass(NAME)?;
     info!(products = seen.len(), "kassalapp import done");
     Ok(())
+}
+
+pub async fn pictures(db: Arc<Db>, search: Arc<Search>, client: reqwest::Client) {
+    loop {
+        match find_pictures(&db, &search, &client).await {
+            Ok(found) => info!(found, "picture pass done"),
+            Err(e) => error!("picture pass failed: {e:#}"),
+        }
+        tokio::time::sleep(BETWEEN_PASSES).await;
+    }
+}
+
+async fn find_pictures(db: &Db, search: &Search, client: &reqwest::Client) -> anyhow::Result<u32> {
+    let delay = config::delay("pictures");
+    // VetDuAt answers 200 with this picture for a product it doesn't have.
+    let placeholder = vetduat_picture(client, "unknown").await?.len();
+    let since = db::now() - RECHECK_PICTURE_AFTER;
+    let mut changes = Changes::default();
+    let mut after = String::new();
+    let mut found = 0;
+    loop {
+        let products = db.without_picture(&after, since, 200)?;
+        let Some((last, _)) = products.last() else {
+            break;
+        };
+        after = last.clone();
+        for (ean, brand) in products {
+            tokio::time::sleep(delay).await;
+            let rema = ean.starts_with("703206")
+                || brand.is_some_and(|b| b.to_lowercase().contains("rema"));
+            let mut url = None;
+            if rema {
+                let path = format!("{ean}/{}", vetduat::REMA_GLN);
+                if vetduat_picture(client, &path).await?.len() != placeholder {
+                    url = Some(format!("/images/vetduat/{path}"));
+                }
+            }
+            if url.is_none() && ean.len() == 13 {
+                let coop = format!("https://cdcimg.coop.no/rte/RTE1{ean}.png");
+                if client.head(&coop).send().await?.status().is_success() {
+                    url = Some(coop);
+                }
+            }
+            db.save_picture(&ean, url.as_deref())?;
+            if url.is_some() {
+                found += 1;
+                changes.remerge(db, vec![ean])?;
+            }
+        }
+        changes.flush(search).await?;
+    }
+    Ok(found)
+}
+
+async fn vetduat_picture(client: &reqwest::Client, path: &str) -> anyhow::Result<Vec<u8>> {
+    let res = client
+        .get(format!("{}/images/medium/{path}", vetduat::API))
+        .header("Origin", vetduat::ORIGIN)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(res.bytes().await?.to_vec())
 }

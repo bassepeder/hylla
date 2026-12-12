@@ -7,6 +7,8 @@ use crate::product::{Allergens, Nutrition, Product, Size, normalize_ean};
 pub const API: &str = "https://vetduatbffapi.tradesolution.no/api";
 // The API refuses requests from other origins.
 pub const ORIGIN: &str = "https://vetduat.no";
+// REMA 1000's supplier number
+pub const REMA_GLN: &str = "7080004500624";
 const PAGE_SIZE: u64 = 1000;
 // Paging past this many hits returns nothing.
 const MAX_HITS: u64 = 40_000;

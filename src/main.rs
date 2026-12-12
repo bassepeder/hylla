@@ -57,6 +57,7 @@ async fn main() -> anyhow::Result<()> {
     }
     crawler.spawn(VetDuAt::new(client.clone()));
     crawler.spawn(OpenFoodFacts::new(client.clone()));
+    tokio::spawn(crawl::pictures(db.clone(), search.clone(), client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     let api = api::router(db, search, client, crawler.activities.clone());
