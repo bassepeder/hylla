@@ -128,3 +128,8 @@ docker compose start hylla
 
 The SQLite file in the `hylla` volume is the only thing worth backing up. When the
 search index is empty, Hylla fills it from the database at startup.
+
+## License
+
+[MIT](LICENSE) for the code. The product data belongs to the sources it comes from, and
+the part from Open Food Facts is under the ODbL.
