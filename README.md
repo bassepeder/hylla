@@ -68,66 +68,12 @@ VetDuAt only sends its pictures to its own site, so pictures from there are link
 source get one from Coop's picture server, or from VetDuAt for REMA 1000's own goods, if
 they have it.
 
-## Running it
+## Running and deploying
 
-It needs Meilisearch for search:
-
-```sh
-docker run -p 7700:7700 getmeili/meilisearch:v1.53.1
-cargo run
-```
-
-The first full pass takes a day or two, since it waits between requests.
-
-| Variable | Default |
-|---|---|
-| `DATABASE_PATH` | `hylla.db` |
-| `LISTEN_ADDR` | `0.0.0.0:3000` |
-| `MEILI_URL` | `http://localhost:7700` |
-| `MEILI_MASTER_KEY` | none |
-| `HEALTHCHECK_URL` | none |
-| `MENY_DELAY_MS` | `300` |
-| `SPAR_DELAY_MS` | `300` |
-| `JOKER_DELAY_MS` | `300` |
-| `VETDUAT_DELAY_MS` | `300` |
-| `PICTURES_DELAY_MS` | `300` |
-
-With `HEALTHCHECK_URL` set to `https://hc-ping.com/<ping key>`, every finished pass
-pings a [healthchecks.io](https://healthchecks.io) check named after the source, and
-a failed one pings it as failed. The checks are created on the first ping.
-
-The Kassalapp import needs an API key from them, which is free. Run
-`KASSAL_API_KEY=<key> cargo run -- import-kassalapp` with the crawler stopped, since
-both write to the database. It takes about an hour and ends by itself.
-
-## Deploying
-
-The smallest ARM server at Hetzner is plenty. Docker Compose runs Hylla,
-Meilisearch and Caddy, and Caddy gets the certificate.
-
-1. Point a domain at the server and install Docker.
-2. Clone the repository, copy `.env.example` to `.env` and fill it in:
-   - `DOMAIN`, the domain from step 1
-   - `HYLLA_API_KEY` and `MEILI_MASTER_KEY`, each from `openssl rand -hex 24`
-   - `STATUS_PASSWORD_HASH`, from `docker run --rm caddy:2 caddy hash-password`,
-     in single quotes
-   - `HEALTHCHECK_URL`, if you want it
-3. `docker compose up -d --build`
-
-`https://<domain>/status` shows how far it has come, and `docker compose logs -f hylla`
-shows what it's doing. To update, `git pull` and run the same `docker compose`
-command again.
-
-On the server, the Kassalapp import is:
-
-```sh
-docker compose stop hylla
-docker compose run --rm -e KASSAL_API_KEY=<key> hylla hylla import-kassalapp
-docker compose start hylla
-```
-
-The SQLite file in the `hylla` volume is the only thing worth backing up. When the
-search index is empty, Hylla fills it from the database at startup.
+- [Running it](docs/running.md): running Hylla locally, the settings, and the
+  Kassalapp import.
+- [Deploying](docs/deploying.md): hosting it on a small server with Docker Compose
+  and Caddy.
 
 ## License
 
