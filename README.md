@@ -33,9 +33,12 @@ GET /status
 GET /images/vetduat/<gtin>/<gln>
 ```
 
-Behind Caddy, send `Authorization: Bearer <HYLLA_API_KEY>`. Pictures don't need it, so
-a page can show them. `/status` is a page for the browser, and asks for the user
-`hylla` and the password behind `STATUS_PASSWORD_HASH`.
+When Hylla runs behind Caddy, as in the [deploy guide](docs/deploying.md), every
+request needs `Authorization: Bearer <HYLLA_API_KEY>`, except:
+
+- Pictures, so a web page can show them.
+- `/status`, which is a page for the browser. Log in as `hylla` with the password you
+  hashed for `STATUS_PASSWORD_HASH`.
 
 A product looks like this:
 
