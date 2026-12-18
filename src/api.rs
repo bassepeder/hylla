@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tracing::error;
 
 use crate::crawl::{Activities, Activity};
@@ -86,6 +86,11 @@ struct SearchParams {
     nutrition: bool,
 }
 
+#[derive(Serialize)]
+struct SearchResponse {
+    items: Vec<Merged>,
+}
+
 async fn search_products(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -99,7 +104,7 @@ async fn search_products(
     {
         Ok(mut hits) => {
             full_links(&headers, &mut hits);
-            Json(hits).into_response()
+            Json(SearchResponse { items: hits }).into_response()
         }
         Err(e) => failed(&format!("search {:?}", params.q), e),
     }
