@@ -48,16 +48,22 @@ async fn main() -> anyhow::Result<()> {
         healthcheck: config.healthcheck,
         activities: Activities::default(),
     };
-    for chain in [
-        norgesgruppen::MENY,
-        norgesgruppen::SPAR,
-        norgesgruppen::JOKER,
-    ] {
-        crawler.spawn(NorgesGruppen::new(client.clone(), chain));
+
+    let serve_only = std::env::args().nth(1).as_deref() == Some("serve");
+    if serve_only {
+        tracing::info!("serving the API only, not crawling");
+    } else {
+        for chain in [
+            norgesgruppen::MENY,
+            norgesgruppen::SPAR,
+            norgesgruppen::JOKER,
+        ] {
+            crawler.spawn(NorgesGruppen::new(client.clone(), chain));
+        }
+        crawler.spawn(VetDuAt::new(client.clone()));
+        crawler.spawn(OpenFoodFacts::new(client.clone()));
+        tokio::spawn(crawl::pictures(db.clone(), search.clone(), client.clone()));
     }
-    crawler.spawn(VetDuAt::new(client.clone()));
-    crawler.spawn(OpenFoodFacts::new(client.clone()));
-    tokio::spawn(crawl::pictures(db.clone(), search.clone(), client.clone()));
 
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     let api = api::router(db, search, client, crawler.activities.clone());
