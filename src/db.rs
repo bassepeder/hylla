@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::collections::BTreeMap;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::product::{Merged, Product};
 
@@ -12,7 +12,15 @@ use crate::product::{Merged, Product};
 pub struct SourceStats {
     pub fetched: i64,
     pub products: i64,
+    /// Unix seconds, written to JSON as UTC ISO 8601, like 2026-12-20T08:46:40Z.
+    #[serde(serialize_with = "utc_iso8601")]
     pub last_pass_finished_at: Option<i64>,
+}
+
+fn utc_iso8601<S: Serializer>(at: &Option<i64>, s: S) -> Result<S::Ok, S::Error> {
+    at.and_then(|t| jiff::Timestamp::from_second(t).ok())
+        .map(|t| t.to_string())
+        .serialize(s)
 }
 
 #[derive(Debug, Serialize)]
@@ -474,5 +482,18 @@ mod tests {
         );
         db.finish_pass("meny").unwrap();
         assert_eq!(db.unfinished_pass("meny").unwrap(), None);
+    }
+
+    #[test]
+    fn stats_show_when_a_pass_finished_in_utc() {
+        let finished = SourceStats {
+            last_pass_finished_at: Some(1_797_754_000),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&finished).unwrap();
+        assert_eq!(json["last_pass_finished_at"], "2026-12-20T08:06:40Z");
+
+        let json = serde_json::to_value(SourceStats::default()).unwrap();
+        assert!(json["last_pass_finished_at"].is_null());
     }
 }
