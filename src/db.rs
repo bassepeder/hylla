@@ -17,13 +17,13 @@ pub struct SourceStats {
     pub last_pass_finished_at: Option<i64>,
 }
 
-fn utc_iso8601<S: Serializer>(at: &Option<i64>, s: S) -> Result<S::Ok, S::Error> {
+pub fn utc_iso8601<S: Serializer>(at: &Option<i64>, s: S) -> Result<S::Ok, S::Error> {
     at.and_then(|t| jiff::Timestamp::from_second(t).ok())
         .map(|t| t.to_string())
         .serialize(s)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Stats {
     pub products: i64,
     pub discontinued: i64,

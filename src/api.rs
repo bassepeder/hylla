@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tracing::error;
 
 use crate::crawl::{Activities, Activity};
-use crate::db::{self, Db, Stats};
+use crate::db::{Db, SourceStats, Stats};
 use crate::product::{Merged, normalize_ean};
 use crate::search::Search;
 use crate::sources::vetduat;
@@ -33,7 +33,6 @@ pub fn router(
         .route("/products/{ean}", get(product))
         .route("/search", get(search_products))
         .route("/stats", get(stats))
-        .route("/status", get(status))
         .route("/images/vetduat/{gtin}/{gln}", get(vetduat_image))
         .with_state(AppState {
             db,
@@ -110,90 +109,45 @@ async fn search_products(
     }
 }
 
+#[derive(Serialize)]
+struct StatsResponse {
+    products: i64,
+    discontinued: i64,
+    sources: BTreeMap<String, SourceResponse>,
+}
+
+#[derive(Default, Serialize)]
+struct SourceResponse {
+    #[serde(flatten)]
+    stats: SourceStats,
+    #[serde(flatten)]
+    activity: Activity,
+}
+
 async fn stats(State(state): State<AppState>) -> Response {
     match state.db.stats() {
-        Ok(s) => Json(s).into_response(),
+        Ok(s) => {
+            let activities = state.activities.lock().unwrap().clone();
+            Json(stats_response(s, activities)).into_response()
+        }
         Err(e) => failed("stats", e.into()),
     }
 }
 
-async fn status(State(state): State<AppState>) -> Response {
-    match state.db.stats() {
-        Ok(s) => {
-            let activities = state.activities.lock().unwrap().clone();
-            Html(status_page(&s, &activities, db::now())).into_response()
-        }
-        Err(e) => failed("status", e.into()),
+fn stats_response(stats: Stats, activities: BTreeMap<&str, Activity>) -> StatsResponse {
+    let mut sources: BTreeMap<String, SourceResponse> = BTreeMap::new();
+    for (name, stats) in stats.sources {
+        sources.entry(name).or_default().stats = stats;
     }
-}
-
-fn status_page(stats: &Stats, activities: &BTreeMap<&str, Activity>, now: i64) -> String {
-    let mut rows = String::new();
-    for (name, s) in &stats.sources {
-        let last = s
-            .last_pass_finished_at
-            .map_or("never".to_string(), |t| format!("{} ago", span(now - t)));
-        let state = match activities.get(name.as_str()) {
-            Some(Activity::Running { since }) => format!("running for {}", span(now - since)),
-            Some(Activity::Done) => "waiting for the next pass".to_string(),
-            Some(Activity::Failed { at }) => format!("failed {} ago", span(now - at)),
-            None => "not running".to_string(),
-        };
-        rows.push_str(&format!(
-            "<tr><td>{name}</td><td>{}</td><td>{}</td><td>{last}</td><td>{state}</td></tr>\n",
-            thousands(s.products),
-            thousands(s.fetched),
-        ));
+    // A source that has just started has nothing in the database yet.
+    for (name, activity) in activities {
+        sources.entry(name.to_string()).or_default().activity = activity;
     }
-    format!(
-        r#"<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta http-equiv="refresh" content="60">
-<title>Hylla</title>
-<style>
-body {{ font-family: system-ui, sans-serif; margin: 2em; }}
-td, th {{ padding: 0.2em 2em 0.2em 0; text-align: left; white-space: nowrap; }}
-td:nth-child(2), td:nth-child(3), th:nth-child(2), th:nth-child(3) {{ text-align: right; }}
-</style>
-<h1>Hylla</h1>
-<p>{} products, {} discontinued</p>
-<table>
-<tr><th>Source</th><th>Products</th><th>Fetched</th><th>Last full pass</th><th>Now</th></tr>
-{rows}</table>
-"#,
-        thousands(stats.products),
-        thousands(stats.discontinued),
-    )
-}
-
-fn span(secs: i64) -> String {
-    let (n, unit) = if secs < 60 {
-        return "less than a minute".to_string();
-    } else if secs < 3600 {
-        (secs / 60, "minute")
-    } else if secs < 2 * 86_400 {
-        (secs / 3600, "hour")
-    } else {
-        (secs / 86_400, "day")
-    };
-    if n == 1 {
-        format!("1 {unit}")
-    } else {
-        format!("{n} {unit}s")
+    StatsResponse {
+        products: stats.products,
+        discontinued: stats.discontinued,
+        sources,
     }
-}
-
-fn thousands(n: i64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }
 
 async fn vetduat_image(
@@ -247,14 +201,47 @@ async fn vetduat_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crawl;
 
     #[test]
-    fn spans_read_like_a_person_wrote_them() {
-        assert_eq!(span(30), "less than a minute");
-        assert_eq!(span(60), "1 minute");
-        assert_eq!(span(3 * 3600 + 100), "3 hours");
-        assert_eq!(span(30 * 3600), "30 hours");
-        assert_eq!(span(5 * 86_400), "5 days");
+    fn stats_show_what_each_source_is_doing() {
+        let stats = Stats {
+            products: 10,
+            discontinued: 1,
+            sources: BTreeMap::from([
+                ("kassalapp".to_string(), SourceStats::default()),
+                (
+                    "meny".to_string(),
+                    SourceStats {
+                        fetched: 12,
+                        ..Default::default()
+                    },
+                ),
+            ]),
+        };
+        let activity = |state, error: Option<&str>| Activity {
+            state,
+            state_since: Some(1_797_754_000),
+            error: error.map(String::from),
+        };
+        let activities = BTreeMap::from([
+            ("meny", activity(crawl::State::Failed, Some("timed out"))),
+            ("vetduat", activity(crawl::State::Running, None)),
+        ]);
+        let json = serde_json::to_value(stats_response(stats, activities)).unwrap();
+
+        let meny = &json["sources"]["meny"];
+        assert_eq!(meny["fetched"], 12);
+        assert_eq!(meny["state"], "failed");
+        assert_eq!(meny["state_since"], "2026-12-20T08:06:40Z");
+        assert_eq!(meny["error"], "timed out");
+
+        assert_eq!(json["sources"]["vetduat"]["state"], "running");
+        assert_eq!(json["sources"]["vetduat"]["fetched"], 0);
+
+        let kassalapp = &json["sources"]["kassalapp"];
+        assert_eq!(kassalapp["state"], "not_running");
+        assert!(kassalapp["state_since"].is_null());
     }
 
     #[test]
@@ -283,12 +270,5 @@ mod tests {
             products[1].product.image.as_deref(),
             Some("https://bilder.ngdata.no/1/meny/medium.jpg")
         );
-    }
-
-    #[test]
-    fn groups_thousands() {
-        assert_eq!(thousands(7), "7");
-        assert_eq!(thousands(12_259), "12,259");
-        assert_eq!(thousands(1_234_567), "1,234,567");
     }
 }

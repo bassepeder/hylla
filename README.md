@@ -29,16 +29,12 @@ once no source has it. Those come last in search.
 GET /products/7041614000867
 GET /search?q=grovbrød&limit=10
 GET /stats
-GET /status
 GET /images/vetduat/<gtin>/<gln>
 ```
 
 When Hylla runs behind Caddy, as in the [deploy guide](docs/deploying.md), every
-request needs `Authorization: Bearer <HYLLA_API_KEY>`, except:
-
-- Pictures, so a web page can show them.
-- `/status`, which is a page for the browser. Log in as `hylla` with the password you
-  hashed for `STATUS_PASSWORD_HASH`.
+request needs `Authorization: Bearer <HYLLA_API_KEY>`, except pictures, so a web page
+can show them.
 
 A product looks like this:
 
@@ -70,6 +66,29 @@ VetDuAt only sends its pictures to its own site, so pictures from there are link
 `/images/vetduat/...` on Hylla, which fetches them. Products without a picture from any
 source get one from Coop's picture server, or from VetDuAt for REMA 1000's own goods, if
 they have it.
+
+`/stats` counts the products and shows what each source is doing:
+
+```json
+{
+  "products": 41250,
+  "discontinued": 1830,
+  "sources": {
+    "vetduat": {
+      "fetched": 12259,
+      "products": 11802,
+      "last_pass_finished_at": "2026-12-20T08:06:40Z",
+      "state": "failed",
+      "state_since": "2026-12-21T03:12:09Z",
+      "error": "..."
+    }
+  }
+}
+```
+
+`state` is `running`, `waiting` for the next pass, `failed` or `not_running`. A failed
+source tries again after an hour. The state and the error are forgotten on a restart, and
+the error when the next pass starts.
 
 ## Running and deploying
 

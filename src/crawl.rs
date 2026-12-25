@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use tracing::{debug, error, info, warn};
 
 use crate::config;
@@ -16,11 +17,22 @@ const BETWEEN_PASSES: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_secs(5 * 60);
 const RECHECK_PICTURE_AFTER: i64 = 30 * 24 * 60 * 60;
 
-#[derive(Clone, Copy)]
-pub enum Activity {
-    Running { since: i64 },
-    Done,
-    Failed { at: i64 },
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    #[default]
+    NotRunning,
+    Running,
+    Waiting,
+    Failed,
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct Activity {
+    pub state: State,
+    #[serde(serialize_with = "db::utc_iso8601")]
+    pub state_since: Option<i64>,
+    pub error: Option<String>,
 }
 
 pub type Activities = Arc<Mutex<BTreeMap<&'static str, Activity>>>;
@@ -44,24 +56,26 @@ impl Crawler {
     async fn run(&self, source: impl Source) {
         let name = source.name();
         loop {
-            self.set(name, Activity::Running { since: db::now() });
+            self.set(name, State::Running, None);
             let result = pass(&source, &self.db, &self.search).await;
             if let Err(e) = &result {
                 error!(source = name, "pass failed: {e:#}");
             }
-            self.set(
-                name,
-                match result {
-                    Ok(()) => Activity::Done,
-                    Err(_) => Activity::Failed { at: db::now() },
-                },
-            );
+            match &result {
+                Ok(()) => self.set(name, State::Waiting, None),
+                Err(e) => self.set(name, State::Failed, Some(format!("{e:#}"))),
+            }
             self.report(name, result).await;
             tokio::time::sleep(BETWEEN_PASSES).await;
         }
     }
 
-    fn set(&self, name: &'static str, activity: Activity) {
+    fn set(&self, name: &'static str, state: State, error: Option<String>) {
+        let activity = Activity {
+            state,
+            state_since: Some(db::now()),
+            error,
+        };
         self.activities.lock().unwrap().insert(name, activity);
     }
 

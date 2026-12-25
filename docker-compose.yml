@@ -30,7 +30,6 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
       HYLLA_API_KEY: ${HYLLA_API_KEY}
-      STATUS_PASSWORD_HASH: ${STATUS_PASSWORD_HASH}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
